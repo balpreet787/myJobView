@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JobPatch } from '../api';
 import type { Job, Level, LocType, Verdict } from '../types';
-import { LEVEL_LABEL, LOC_LABEL, postedInfo, today, typingIn, useStored } from '../util';
+import { freshPosting, LEVEL_LABEL, LOC_LABEL, postedInfo, today, typingIn, useStored } from '../util';
 import { Chips, NoLayoffsTag, Score, StatusSelect } from './Common';
 
 const PAGE = 100;
@@ -72,7 +72,7 @@ export default function JobsTab({ jobs, error, baseline, onOpen, onPatch, keysAc
   const [cur, setCur] = useState(-1); // keyboard cursor in the visible rows
 
   // No visit baseline yet (first visit): "new" means found in the last 24 hours, matching the card.
-  const isNew = (j: Job) => baseline ? j.first_seen > baseline : Date.now() - new Date(j.first_seen).getTime() < 864e5;
+  const isNew = (j: Job) => freshPosting(j) && (baseline ? j.first_seen > baseline : Date.now() - new Date(j.first_seen).getTime() < 864e5);
   const t = today();
   const isDue = (j: Job) => !!j.follow_up && j.follow_up <= t && ['saved', 'applied', 'interview'].includes(j.status);
 

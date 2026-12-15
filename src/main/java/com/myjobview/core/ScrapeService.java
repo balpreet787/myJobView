@@ -76,8 +76,9 @@ public class ScrapeService {
                 });
             }
         }
+        int aged = rescoreAged();
         String s = "Scrape: " + todo.size() + " boards, " + kept.get() + " matching jobs (" + newJobs.get() + " new), "
-                + errors.get() + " boards failed";
+                + errors.get() + " boards failed" + (aged > 0 ? ", " + aged + " rescored for age" : "");
         log.info(s);
         return s;
     }
@@ -134,7 +135,7 @@ public class ScrapeService {
                         p.description(), p.postedAt(), level, years);
                 seen.add(newId);
                 added++;
-                ScoringService.Result r = scoring.score(p.title(), p.description(), level, years, locType, null);
+                ScoringService.Result r = scoring.score(p.title(), p.description(), level, years, locType, null, p.postedAt());
                 db.saveScore(newId, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()), EmbeddingService.toBytes(r.jobVector()));
                 db.jdbc().update("UPDATE job SET salary=? WHERE id=?", JobFilters.salary(p.description()), newId);
             } catch (Exception e) {
@@ -151,7 +152,7 @@ public class ScrapeService {
         resume.reload();
         scoring.refreshResume();
         List<Map<String, Object>> rows = db.jdbc().queryForList(
-                "SELECT id, title, description, location, location_type, level, min_years, embedding FROM job WHERE active=1 OR status<>'new'");
+                "SELECT id, title, description, location, location_type, level, min_years, embedding, posted_at FROM job WHERE active=1 OR status<>'new'");
         progress.setTotal(rows.size());
         progress.message("Re-scoring " + rows.size() + " jobs");
         for (Map<String, Object> row : rows) {
@@ -168,7 +169,7 @@ public class ScrapeService {
     /** A posting was retitled ("Software Engineer" -> "Senior Software Engineer"): recompute its level and score. */
     private void rescoreJob(long id) {
         try {
-            db.jdbc().queryForList("SELECT id, title, description, location, location_type, level, min_years, embedding FROM job WHERE id=?", id)
+            db.jdbc().queryForList("SELECT id, title, description, location, location_type, level, min_years, embedding, posted_at FROM job WHERE id=?", id)
                     .forEach(row -> {
                         try { rescoreRow(row); } catch (Exception e) { log.debug("rescore {} failed: {}", id, e.toString()); }
                     });
@@ -177,12 +178,29 @@ public class ScrapeService {
         }
     }
 
+    private static final java.util.regex.Pattern AGE_BUCKET = java.util.regex.Pattern.compile("\"ageBucket\":(\\d)");
+
+    /** Rescores active jobs whose posting has since crossed an age step (3, 6, 12 months), so the age penalty stays current. */
+    private int rescoreAged() {
+        int n = 0;
+        for (Map<String, Object> row : db.jdbc().queryForList(
+                "SELECT id, posted_at, breakdown FROM job WHERE active=1 AND posted_at IS NOT NULL AND breakdown IS NOT NULL")) {
+            java.util.regex.Matcher m = AGE_BUCKET.matcher((String) row.get("breakdown"));
+            int stored = m.find() ? Integer.parseInt(m.group(1)) : 0;
+            if (stored != ScoringService.ageBucket((String) row.get("posted_at"))) {
+                rescoreJob(((Number) row.get("id")).longValue());
+                n++;
+            }
+        }
+        return n;
+    }
+
     private void rescoreRow(Map<String, Object> row) throws Exception {
         String title = (String) row.get("title"), desc = (String) row.get("description");
         Double years = JobFilters.minYears(desc);
         String level = JobFilters.level(title, desc, years);
         float[] vec = EmbeddingService.fromBytes((byte[]) row.get("embedding"));
-        ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec);
+        ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec, (String) row.get("posted_at"));
         long id = ((Number) row.get("id")).longValue();
         db.jdbc().update("UPDATE job SET level=?, min_years=?, salary=? WHERE id=?", level, years, JobFilters.salary(desc), id);
         db.saveScore(id, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()),

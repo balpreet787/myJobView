@@ -124,4 +124,15 @@ class JobFiltersTest {
         assertNull(JobFilters.salary("No pay info here."));
         assertEquals("$165k–$225k USD", JobFilters.salary("USA base pay range (CA, WA, NY) per year: $165,000 - $225,000"));
     }
+
+    @Test
+    void postingAge() {
+        java.time.LocalDate d = java.time.LocalDate.now();
+        assertEquals(0, ScoringService.ageBucket(null));
+        assertEquals(0, ScoringService.ageBucket(d.minusDays(10).toString()));
+        assertEquals(1, ScoringService.ageBucket(d.minusDays(100) + "T00:00:00Z"));
+        assertEquals(2, ScoringService.ageBucket(d.minusDays(200).toString()));
+        assertEquals(3, ScoringService.ageBucket("2021-06-28"));
+        assertEquals(0, ScoringService.ageBucket("garbage-date"));
+    }
 }

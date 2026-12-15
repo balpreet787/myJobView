@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type JobPatch } from './api';
 import type { AppStatus, Job } from './types';
-import { ago, touchVisit, useStored, visitBaseline } from './util';
+import { ago, freshPosting, touchVisit, useStored, visitBaseline } from './util';
 import { useAction, useToast } from './components/Toast';
 import JobsTab from './components/JobsTab';
 import JobDrawer from './components/JobDrawer';
@@ -25,7 +25,7 @@ export default function App() {
   // Tab title shows how many Apply-rated jobs arrived since the last visit, so a background tab tells you when to look.
   useEffect(() => {
     const since = BASELINE ? Date.parse(BASELINE) : Date.now() - 864e5;
-    const n = (jobs ?? []).filter(j => j.active && j.status === 'new' && j.verdict === 'apply' && Date.parse(j.first_seen) > since).length;
+    const n = (jobs ?? []).filter(j => j.active && j.status === 'new' && j.verdict === 'apply' && Date.parse(j.first_seen) > since && freshPosting(j)).length;
     document.title = n ? `(${n}) myJobView` : 'myJobView';
   }, [jobs]);
   const [openJobId, setOpenJobId] = useState<number | null>(null);

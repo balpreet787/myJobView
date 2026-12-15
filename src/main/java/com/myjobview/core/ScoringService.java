@@ -70,6 +70,22 @@ public class ScoringService {
     public record Result(int score, String verdict, Map<String, Object> breakdown, float[] jobVector) {}
 
     public Result score(String title, String description, String level, Double minYears, String locationType, float[] cachedJobVector) {
+        return score(title, description, level, minYears, locationType, cachedJobVector, null);
+    }
+
+    /** 0 = posted in the last 3 months (or no date), 1 = 3+ months ago, 2 = 6+ months, 3 = over a year. */
+    public static int ageBucket(String postedAt) {
+        if (postedAt == null || postedAt.length() < 10) return 0;
+        try {
+            long days = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(postedAt.substring(0, 10)), java.time.LocalDate.now());
+            return days > 365 ? 3 : days > 180 ? 2 : days > 90 ? 1 : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public Result score(String title, String description, String level, Double minYears, String locationType, float[] cachedJobVector,
+                        String postedAt) {
         if (resumeTf == null) refreshResume();
         Profile p = resume.profile();
         Set<String> mine = resume.skills();
@@ -190,6 +206,12 @@ public class ScoringService {
             if (p.needsSponsorship) penalty += 40;
         }
         if (CONTRACT.matcher(title).find()) flags.add("Contract / temporary");
+        // Old postings are often filled or "evergreen" pipelines that never close; don't let them top the list.
+        int age = ageBucket(postedAt);
+        if (age == 3) { penalty += 30; flags.add("Posted over a year ago"); }
+        else if (age == 2) { penalty += 15; flags.add("Posted 6+ months ago"); }
+        else if (age == 1) penalty += 5;
+        b.put("ageBucket", age);
         int score = (int) Math.round(Math.max(0, Math.min(100, total100 - penalty)));
         // Senior titles shouldn't reach "apply" on keyword overlap alone.
         if (lvl.equals("staff")) score = Math.min(score, 30);

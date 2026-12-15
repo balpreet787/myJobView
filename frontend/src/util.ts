@@ -103,6 +103,13 @@ export function postedInfo(j: { posted_at: string | null; first_seen: string }):
   return { date: fmtDate(src), ago: ago(src), known, sort: toTime(src) };
 }
 
+/** A posting is fresh when posted in the last 30 days, or when the job board gives no date. A job the app only just
+ *  found (say, from a company added today) isn't "new" if it was posted years ago. */
+export function freshPosting(j: { posted_at: string | null; first_seen: string }): boolean {
+  const p = postedInfo(j);
+  return !p.known || Date.now() - p.sort < 30 * 864e5;
+}
+
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
 // ---------- localStorage-backed state ----------
