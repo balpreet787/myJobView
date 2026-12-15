@@ -85,7 +85,21 @@ public class ApiController {
                     slim.put("reasons", bd.get("reasons"));
                     slim.put("flags", bd.get("flags"));
                     Object sk = bd.get("skills");
-                    if (sk instanceof Map<?, ?> skm) slim.put("missingRequired", skm.get("missingRequired"));
+                    if (sk instanceof Map<?, ?> skm) {
+                        slim.put("missingRequired", skm.get("missingRequired"));
+                        // Every skill the posting asks for, so the list's search finds "react" etc., and how many
+                        // required skills were detected at all (a score built on 1-2 skills is weak evidence).
+                        List<Object> all = new ArrayList<>();
+                        int required = 0;
+                        for (String k : List.of("matchedRequired", "partialRequired", "missingRequired", "matchedPreferred", "missingPreferred")) {
+                            if (skm.get(k) instanceof List<?> l) {
+                                all.addAll(l);
+                                if (k.endsWith("Required")) required += l.size();
+                            }
+                        }
+                        slim.put("skills", all);
+                        slim.put("evidence", required);
+                    }
                     r.put("summary", slim);
                 } catch (Exception ignored) {
                 }

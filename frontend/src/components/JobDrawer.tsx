@@ -67,6 +67,13 @@ export default function JobDrawer({ id, onClose, onPatch }: {
       <div className="dmeta">
         <span>{p.known ? `Posted ${p.date} (${p.ago} ago)` : `No posting date given · found ${p.date} (${p.ago} ago)`}</span>
         <a className="btn small primary" href={job.url} target="_blank" rel="noopener noreferrer">Open posting ↗</a>
+        {['new', 'saved'].includes(job.status) && (
+          <button className="btn small" title="Set status to Applied and a follow-up reminder 7 days from today"
+            onClick={async () => {
+              const d = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA');
+              if (await patch({ status: 'applied', followUp: d })) setFollowUp(d);
+            }}>✓ Mark applied</button>
+        )}
       </div>
 
       <div className="verdict-line">

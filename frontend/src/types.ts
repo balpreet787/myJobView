@@ -9,6 +9,9 @@ export interface JobSummary {
   reasons?: string[] | null;
   flags?: string[] | null;
   missingRequired?: string[] | null;
+  skills?: string[] | null;
+  /** How many required skills the posting lists that we recognized; a score built on 1-2 is weak. */
+  evidence?: number | null;
 }
 
 export interface Job {

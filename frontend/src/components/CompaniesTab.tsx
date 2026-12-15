@@ -83,7 +83,7 @@ export default function CompaniesTab({ version }: { version: number }) {
     if (reason && reasonOf(c) !== reason) return false;
     const s = q.trim().toLowerCase();
     return !s || `${c.name} ${c.domain ?? ''} ${c.ats ?? ''}`.toLowerCase().includes(s);
-  }), [companies, q, filter]);
+  }), [companies, q, filter, reason]);
 
   const queue = async (c: Company, what: 'scrape' | 'discover') => {
     const ok = await act(() => (what === 'scrape' ? api.scrapeCompany(c.id) : api.discoverCompany(c.id)),

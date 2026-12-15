@@ -22,6 +22,12 @@ export default function App() {
   const [tab, setTab] = useStored<Tab>('tab', 'jobs');
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [jobsError, setJobsError] = useState<string | null>(null);
+  // Tab title shows how many Apply-rated jobs arrived since the last visit, so a background tab tells you when to look.
+  useEffect(() => {
+    const since = BASELINE ? Date.parse(BASELINE) : Date.now() - 864e5;
+    const n = (jobs ?? []).filter(j => j.active && j.status === 'new' && j.verdict === 'apply' && Date.parse(j.first_seen) > since).length;
+    document.title = n ? `(${n}) myJobView` : 'myJobView';
+  }, [jobs]);
   const [openJobId, setOpenJobId] = useState<number | null>(null);
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [serverDown, setServerDown] = useState(false);
