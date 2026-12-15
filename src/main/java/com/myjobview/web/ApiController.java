@@ -71,7 +71,7 @@ public class ApiController {
     public List<Map<String, Object>> jobs() {
         List<Map<String, Object>> rows = db.jdbc().queryForList("""
                 SELECT j.id, j.title, j.location, j.location_type, j.url, j.posted_at, j.first_seen, j.last_seen, j.active,
-                       j.level, j.min_years, j.score, j.verdict, j.status, j.starred, j.notes, j.follow_up, j.status_at,
+                       j.level, j.min_years, j.score, j.verdict, j.status, j.starred, j.notes, j.follow_up, j.status_at, j.salary,
                        j.breakdown, c.id AS company_id, c.name AS company, c.category AS company_category, c.ats, c.no_layoffs AS company_no_layoffs
                 FROM job j JOIN company c ON c.id = j.company_id
                 WHERE j.active=1 OR j.status NOT IN ('new','hidden')

@@ -109,4 +109,19 @@ class JobFiltersTest {
         assertEquals("remote-canada", JobFilters.locationType("Remote, Global", false));
         assertNull(JobFilters.locationType("Remote - United States", false));
     }
+
+    @Test
+    void salary() {
+        assertEquals("$120k–$150k", JobFilters.salary("The base salary range is $120,000 - $150,000 per year."));
+        assertEquals("$210k–$250k", JobFilters.salary("expected base salary range for this role is: Vancouver: $210-250k"));
+        assertEquals("$110k–$130k", JobFilters.salary("including commission and/or bonuses, is $110,000-$130,000 CAD."));
+        assertEquals("$153k–$376k USD", JobFilters.salary("Compensation: $153K – $376K USD"));
+        assertEquals("$22–$28/hr", JobFilters.salary("Pay: $22 to $28 per hour"));
+        assertEquals("$6000–$7500/mo", JobFilters.salary("salary for this position is CA$6000 - CA$7500 monthly."));
+        assertEquals("$95k", JobFilters.salary("Salary: $95,000 annually"));
+        assertNull(JobFilters.salary("We raised $100M in Series C financing, bringing total funding to $250M."));
+        assertNull(JobFilters.salary("We match up to $2,000 annually and offer a $500 home office stipend."));
+        assertNull(JobFilters.salary("No pay info here."));
+        assertEquals("$165k–$225k USD", JobFilters.salary("USA base pay range (CA, WA, NY) per year: $165,000 - $225,000"));
+    }
 }

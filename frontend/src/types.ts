@@ -33,6 +33,8 @@ export interface Job {
   notes: string | null;
   follow_up: string | null;
   status_at: string | null;
+  /** Pay range stated in the posting, e.g. "$120k–$160k" or "$40–$50/hr" (" USD" when in US dollars). */
+  salary?: string | null;
   company_id: number;
   company: string;
   company_category: string | null;

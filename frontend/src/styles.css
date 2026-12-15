@@ -310,3 +310,12 @@ input[type=file] { max-width: 100%; }
 .input-row input { flex: 1; margin-top: 0 !important; }
 
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+.pay { color: var(--good); font-weight: 600; }
+.tag.pay { background: var(--good-soft); color: var(--good); }
+.tag.dup { border: 0; cursor: pointer; font: inherit; font-size: 11.5px; }
+.tag.dup:hover { background: var(--accent-soft); color: var(--accent); }
+tr.child td { background: var(--panel-2); }
+tr.child td:first-child { box-shadow: inset 3px 0 var(--accent-soft); }
+tr.cur td { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dnav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.dnav .keys { margin-left: auto; font-size: 11.5px; }

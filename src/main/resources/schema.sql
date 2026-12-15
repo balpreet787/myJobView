@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS job (
     notes         TEXT,
     follow_up     TEXT,
     status_at     TEXT,
+    salary        TEXT,              -- pay range stated in the posting, e.g. "$120k–$160k"
     UNIQUE(company_id, external_id)
 );
 

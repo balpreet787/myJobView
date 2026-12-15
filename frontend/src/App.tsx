@@ -29,6 +29,9 @@ export default function App() {
     document.title = n ? `(${n}) myJobView` : 'myJobView';
   }, [jobs]);
   const [openJobId, setOpenJobId] = useState<number | null>(null);
+  // The list the drawer was opened from, so it can step to the previous/next job.
+  const [openList, setOpenList] = useState<number[]>([]);
+  const openJob = useCallback((id: number, ids?: number[]) => { setOpenJobId(id); setOpenList(ids ?? []); }, []);
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [serverDown, setServerDown] = useState(false);
   const [dataVersion, setDataVersion] = useState(0); // bumps when a background task finishes
@@ -113,13 +116,19 @@ export default function App() {
           onRefresh={() => act(() => api.run('refresh'), 'Job search started').then(r => { if (r) pollNow(); })} />
       </header>
       <main>
-        {tab === 'jobs' && <JobsTab jobs={jobs} error={jobsError} baseline={BASELINE} onOpen={setOpenJobId} onPatch={patchJob} />}
-        {tab === 'tracker' && <TrackerTab jobs={jobs ?? []} onOpen={setOpenJobId} onPatch={patchJob} />}
+        {tab === 'jobs' && <JobsTab jobs={jobs} error={jobsError} baseline={BASELINE} onOpen={openJob} onPatch={patchJob} keysActive={openJobId == null} />}
+        {tab === 'tracker' && <TrackerTab jobs={jobs ?? []} onOpen={id => openJob(id)} onPatch={patchJob} />}
         {tab === 'insights' && <InsightsTab status={status} version={dataVersion} />}
         {tab === 'companies' && <CompaniesTab version={dataVersion} />}
         {tab === 'settings' && <SettingsTab />}
       </main>
-      {openJobId != null && <JobDrawer id={openJobId} onClose={() => setOpenJobId(null)} onPatch={patchJob} />}
+      {openJobId != null && (() => {
+        const i = openList.indexOf(openJobId);
+        const go = (d: number) => { const n = openList[i + d]; if (n != null) setOpenJobId(n); };
+        return <JobDrawer id={openJobId} onClose={() => setOpenJobId(null)} onPatch={patchJob}
+          pos={i >= 0 ? { index: i, total: openList.length } : undefined} onPrev={i > 0 ? () => go(-1) : undefined}
+          onNext={i >= 0 && i < openList.length - 1 ? () => go(1) : undefined} />;
+      })()}
     </>
   );
 }

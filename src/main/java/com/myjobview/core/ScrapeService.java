@@ -136,6 +136,7 @@ public class ScrapeService {
                 added++;
                 ScoringService.Result r = scoring.score(p.title(), p.description(), level, years, locType, null);
                 db.saveScore(newId, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()), EmbeddingService.toBytes(r.jobVector()));
+                db.jdbc().update("UPDATE job SET salary=? WHERE id=?", JobFilters.salary(p.description()), newId);
             } catch (Exception e) {
                 log.debug("{}: posting {} failed: {}", c.name(), p.externalId(), e.toString());
             }
@@ -183,7 +184,7 @@ public class ScrapeService {
         float[] vec = EmbeddingService.fromBytes((byte[]) row.get("embedding"));
         ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec);
         long id = ((Number) row.get("id")).longValue();
-        db.jdbc().update("UPDATE job SET level=?, min_years=? WHERE id=?", level, years, id);
+        db.jdbc().update("UPDATE job SET level=?, min_years=?, salary=? WHERE id=?", level, years, JobFilters.salary(desc), id);
         db.saveScore(id, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()),
                 vec == null ? EmbeddingService.toBytes(r.jobVector()) : null);
     }

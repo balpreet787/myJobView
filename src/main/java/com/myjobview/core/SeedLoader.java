@@ -79,6 +79,14 @@ public class SeedLoader {
         if (!cols.contains("website_checked_at")) db.jdbc().execute("ALTER TABLE company ADD COLUMN website_checked_at TEXT");
         if (!cols.contains("board_status")) db.jdbc().execute("ALTER TABLE company ADD COLUMN board_status TEXT");
         if (!cols.contains("no_layoffs")) db.jdbc().execute("ALTER TABLE company ADD COLUMN no_layoffs INTEGER NOT NULL DEFAULT 0");
+        List<String> jobCols = db.jdbc().queryForList("SELECT name FROM pragma_table_info('job')", String.class);
+        if (!jobCols.contains("salary")) {
+            db.jdbc().execute("ALTER TABLE job ADD COLUMN salary TEXT");
+            for (var row : db.jdbc().queryForList("SELECT id, description FROM job WHERE description LIKE '%$%'")) {
+                String s = JobFilters.salary((String) row.get("description"));
+                if (s != null) db.jdbc().update("UPDATE job SET salary=? WHERE id=?", s, row.get("id"));
+            }
+        }
         // Older rows stored posting dates as each job system reported them; normalize to ISO.
         for (var row : db.jdbc().queryForList("SELECT id, posted_at FROM job WHERE posted_at IS NOT NULL AND posted_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
                 + " AND posted_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z'")) {

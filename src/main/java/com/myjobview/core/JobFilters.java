@@ -214,4 +214,76 @@ public final class JobFilters {
         }
         return best == null ? null : (double) best;
     }
+
+    // ---------- salary ----------
+    private static final String NUM = "(\\d{1,3}(?:[,\\u00a0 ]\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)\\s?([kK])?";
+    private static final String CUR = "(?:(CAD|CDN|USD|US|CA|C)\\s?)?\\$\\s?";
+    private static final Pattern SAL_RANGE = Pattern.compile(CUR + NUM + "\\s*(?:CAD|USD|CDN)?\\s*(?:-|–|—|to|and)\\s*"
+            + "(?:(?:CAD|CDN|USD|US|CA|C)\\s?)?\\$?\\s?" + NUM + "(?:\\s?(CAD|USD|CDN))?", CI);
+    private static final Pattern SAL_SINGLE = Pattern.compile("(?:salary|compensation|pay|wage|rate)[^$.\\n]{0,40}?" + CUR + NUM, CI);
+    private static final Pattern SAL_BAD = Pattern.compile("million|billion|\\bbn\\b|funding|raised|revenue|valuation|series [a-e]"
+            + "|assets under|\\bAUM\\b|stipend|reimburs|allowance|401", CI);
+    private static final Pattern SAL_CONTEXT = Pattern.compile("salary|pay|compensation|wage|range|base", CI);
+    private static final Pattern SAL_STRONG = Pattern.compile("salary|base pay|pay range|compensation range", CI);
+    private static final Pattern HOURLY = Pattern.compile("per hour|/\\s?h(?:ou)?r|hourly|an hour", CI);
+    private static final Pattern MONTHLY = Pattern.compile("per month|/\\s?mo(?:nth)?\\b|monthly|a month", CI);
+    private static final Pattern USD = Pattern.compile("\\bUSD?\\b");
+    private static final Pattern US_BEFORE = Pattern.compile("\\bUSA?\\b|\\bUSD\\b|U\\.S\\.|United States|\\bUS\\$");
+    private static final Pattern CAD = Pattern.compile("\\bCAD\\b|\\bCDN\\b|\\bCA\\b");
+
+    /** The pay range a posting states, e.g. "$120k–$160k", "$40–$50/hr", "$150k–$190k USD"; null when none is stated. */
+    public static String salary(String desc) {
+        if (desc == null || desc.indexOf('$') < 0) return null;
+        String t = desc.replaceAll("<[^>]+>", " ");
+        String fallback = null;
+        Matcher m = SAL_RANGE.matcher(t);
+        while (m.find()) {
+            double a = num(m.group(2), m.group(3)), b = num(m.group(4), m.group(5));
+            if (m.group(3) != null && m.group(5) == null && b < 1000) b *= 1000;
+            if (m.group(5) != null && m.group(3) == null && a < 1000) a *= 1000;
+            if (b < a) continue;
+            String ctx = t.substring(Math.max(0, m.start() - 80), Math.min(t.length(), m.end() + 40));
+            String near = t.substring(Math.max(0, m.start() - 40), Math.min(t.length(), m.end() + 15));
+            if (SAL_BAD.matcher(near).find() && !SAL_STRONG.matcher(ctx).find()) continue;
+            String after = t.substring(m.end(), Math.min(t.length(), m.end() + 25));
+            String unit;
+            if (HOURLY.matcher(after).find() || (a < 300 && b < 300)) {
+                if (a < 12 || b > 300) continue;
+                unit = "/hr";
+            } else if (MONTHLY.matcher(after).find()) {
+                if (a < 1500 || b > 30000) continue;
+                unit = "/mo";
+            } else {
+                if (a < 25000 || a > 600000 || b > 900000) continue;
+                unit = "";
+            }
+            String cur = (m.group(1) == null ? "" : m.group(1)) + " " + (m.group(6) == null ? "" : m.group(6)) + " "
+                    + t.substring(m.end(), Math.min(t.length(), m.end() + 12));
+            String before = t.substring(Math.max(0, m.start() - 60), m.start());
+            boolean usd = (USD.matcher(cur).find() || US_BEFORE.matcher(before).find()) && !CAD.matcher(cur).find();
+            String s = money(a, unit) + "–" + money(b, unit) + unit + (usd ? " USD" : "");
+            if (SAL_CONTEXT.matcher(ctx).find()) return s;
+            if (fallback == null) fallback = s;
+        }
+        if (fallback != null) return fallback;
+        Matcher one = SAL_SINGLE.matcher(t);
+        while (one.find()) {
+            double a = num(one.group(2), one.group(3));
+            String after = t.substring(one.end(), Math.min(t.length(), one.end() + 25));
+            boolean hourly = HOURLY.matcher(after).find() || a < 300;
+            if (hourly && a >= 12 && a <= 300) return money(a, "/hr") + "/hr";
+            if (!hourly && a >= 25000 && a <= 600000) return money(a, "");
+        }
+        return null;
+    }
+
+    private static double num(String n, String k) {
+        double v = Double.parseDouble(n.replaceAll("[,\\u00a0 ]", ""));
+        return k != null ? v * 1000 : v;
+    }
+
+    private static String money(double v, String unit) {
+        if (unit.isEmpty()) return "$" + Math.round(v / 1000) + "k";
+        return v == Math.floor(v) ? "$" + (long) v : "$" + String.format(Locale.ROOT, "%.2f", v);
+    }
 }

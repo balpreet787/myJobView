@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type JobPatch } from '../api';
 import type { JobDetail } from '../types';
-import { LEVEL_LABEL, LOC_LABEL, postedInfo } from '../util';
+import { LEVEL_LABEL, LOC_LABEL, postedInfo, typingIn } from '../util';
 import { Drawer, Score, StatusSelect, NoLayoffsTag } from './Common';
 
-export default function JobDrawer({ id, onClose, onPatch }: {
+export default function JobDrawer({ id, onClose, onPatch, pos, onPrev, onNext }: {
   id: number;
   onClose: () => void;
   onPatch: (id: number, p: JobPatch) => Promise<JobDetail | undefined>;
+  /** Where this job sits in the list it was opened from (for "3 of 40" and previous/next). */
+  pos?: { index: number; total: number };
+  onPrev?: () => void;
+  onNext?: () => void;
 }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +37,45 @@ export default function JobDrawer({ id, onClose, onPatch }: {
     if (updated) setJob(updated);
     return updated;
   };
+  const markApplied = async () => {
+    const d = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA');
+    if (await patch({ status: 'applied', followUp: d })) setFollowUp(d);
+  };
+  const hideAndNext = async () => {
+    if (await patch({ status: 'hidden' })) (onNext ?? onClose)();
+  };
 
-  if (error) return <Drawer onClose={onClose}><p className="hint">Couldn't load this job: {error}</p></Drawer>;
-  if (!job) return <Drawer onClose={onClose}><p className="hint">Loading…</p></Drawer>;
+  // Triage keys: j/k or arrows step through the list, s save, a applied, h hide and move on, o open the posting.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e: KeyboardEvent) => {
+    if (typingIn(e)) return;
+    const k = e.key;
+    if ((k === 'j' || k === 'ArrowRight') && onNext) onNext();
+    else if ((k === 'k' || k === 'ArrowLeft') && onPrev) onPrev();
+    else if (!job) return;
+    else if (k === 's') patch({ status: job.status === 'saved' ? 'new' : 'saved' });
+    else if (k === 'a' && ['new', 'saved'].includes(job.status)) markApplied();
+    else if (k === 'h') hideAndNext();
+    else if (k === 'o') window.open(job.url, '_blank', 'noopener,noreferrer');
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keys.current(e);
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }, []);
+
+  const nav = pos && pos.total > 1 && (
+    <div className="dnav">
+      <button className="btn small" disabled={!onPrev} onClick={onPrev} title="Previous job (k or ←)">‹ Prev</button>
+      <span className="sub">{pos.index + 1} of {pos.total}</span>
+      <button className="btn small" disabled={!onNext} onClick={onNext} title="Next job (j or →)">Next ›</button>
+      <span className="sub keys" title="Keyboard shortcuts">j/k next/prev · s save · a applied · h hide · o open</span>
+    </div>
+  );
+  if (error) return <Drawer onClose={onClose}>{nav}<p className="hint">Couldn't load this job: {error}</p></Drawer>;
+  if (!job) return <Drawer onClose={onClose}>{nav}<p className="hint">Loading…</p></Drawer>;
 
   const b = job.breakdown ?? {};
   const sk = b.skills ?? { score: 0 };
@@ -54,6 +94,7 @@ export default function JobDrawer({ id, onClose, onPatch }: {
 
   return (
     <Drawer onClose={onClose}>
+      {nav}
       <h2>{job.title}</h2>
       <div className="dmeta">
         <b>{job.company}</b>
@@ -62,17 +103,15 @@ export default function JobDrawer({ id, onClose, onPatch }: {
         {job.location_type && <span className="tag">{LOC_LABEL[job.location_type]}</span>}
         {job.level && <span className="tag">{LEVEL_LABEL[job.level]}</span>}
         {job.min_years != null && <span className="tag">{job.min_years}+ yrs</span>}
+        {job.salary && <span className="tag pay" title="Pay range stated in the posting">{job.salary}</span>}
         {!job.active && <span className="tag err">closed</span>}
       </div>
       <div className="dmeta">
         <span>{p.known ? `Posted ${p.date} (${p.ago} ago)` : `No posting date given · found ${p.date} (${p.ago} ago)`}</span>
         <a className="btn small primary" href={job.url} target="_blank" rel="noopener noreferrer">Open posting ↗</a>
         {['new', 'saved'].includes(job.status) && (
-          <button className="btn small" title="Set status to Applied and a follow-up reminder 7 days from today"
-            onClick={async () => {
-              const d = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA');
-              if (await patch({ status: 'applied', followUp: d })) setFollowUp(d);
-            }}>✓ Mark applied</button>
+          <button className="btn small" title="Set status to Applied and a follow-up reminder 7 days from today (a)"
+            onClick={markApplied}>✓ Mark applied</button>
         )}
       </div>
 

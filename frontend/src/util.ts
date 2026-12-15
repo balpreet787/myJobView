@@ -143,3 +143,10 @@ export function touchVisit() {
   const v = read<{ baseline: string | null; lastActive: string | null }>('visit', { baseline: null, lastActive: null });
   write('visit', { ...v, lastActive: new Date().toISOString() });
 }
+
+/** True when a key press is meant for a text field or menu, so single-letter shortcuts should leave it alone. */
+export function typingIn(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+}

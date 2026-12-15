@@ -61,7 +61,7 @@ public class DiscoveryService {
     );
     private static final Set<String> BAD_SLUGS = Set.of("embed", "api", "v1", "jobs", "www", "careers", "job", "apply",
             "static", "assets", "js", "css", "app", "widget", "en-us", "search", "login", "wday", "cdn", "assets-cdn",
-            "scripts", "career", "embed-js", "go", "resources", "help", "jobs-api");
+            "scripts", "career", "embed-js", "go", "resources", "help", "jobs-api", "na", "eu", "tt");
 
     private final Db db;
     private final Http http;
