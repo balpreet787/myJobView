@@ -78,4 +78,35 @@ class JobFiltersTest {
         assertEquals("2026-11-11", Text.normalizeDate("Nov 11, 2026"));
         assertNull(Text.normalizeDate("yesterday-ish"));
     }
+
+    @Test
+    void auditedRules() {
+        // titles wrongly dropped before
+        assertTrue(JobFilters.isSoftwareRole("Software Dev QA Specialist"));
+        assertTrue(JobFilters.isSoftwareRole("QA Analyst"));
+        assertTrue(JobFilters.isSoftwareRole("Member of Technical Staff, Search"));
+        assertTrue(JobFilters.isSoftwareRole("Engineer - Payments"));
+        assertTrue(JobFilters.isSoftwareRole("Développeur(se) Logiciel Android"));
+        assertTrue(JobFilters.isSoftwareRole("Intern Engineer - Inference Runtime"));
+        assertTrue(JobFilters.isSoftwareRole("Product Engineer"));
+        assertTrue(JobFilters.isSoftwareRole("Satellite Flight Software (FSW) Systems Engineer"));
+        // non-software kept before
+        assertFalse(JobFilters.isSoftwareRole("Junior Electronics Validation and Test Engineer/Designer"));
+        assertFalse(JobFilters.isSoftwareRole("Release Train Engineer"));
+        assertFalse(JobFilters.isSoftwareRole("Applications Engineer"));
+        assertFalse(JobFilters.isSoftwareRole("Data Analyst Intern"));
+        // levels
+        assertEquals("unspecified", JobFilters.level("Member of Technical Staff", null, null));
+        assertEquals("senior", JobFilters.level("Software Engineer 3", null, null));
+        assertEquals("senior", JobFilters.level("Software Engineer", "5+ years building production software. 1+ year of GenAI.", JobFilters.minYears("5+ years building production software. 1+ year of GenAI.")));
+        assertEquals(0.0, JobFilters.minYears("0-2 years of experience"));
+        assertEquals(4.0, JobFilters.minYears("You have four or more years of experience in Java"));
+        // locations
+        assertNull(JobFilters.locationType("USA-MA-Burlington", false));
+        assertEquals("canada", JobFilters.locationType("Richmond Hill, ON", false));
+        assertNull(JobFilters.locationType("Vancouver, WA, United States", false));
+        assertEquals("vancouver", JobFilters.locationType("Seattle, WA; Vancouver, BC", false));
+        assertEquals("remote-canada", JobFilters.locationType("Remote, Global", false));
+        assertNull(JobFilters.locationType("Remote - United States", false));
+    }
 }

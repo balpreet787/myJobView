@@ -25,7 +25,8 @@ public final class JobFilters {
                     + "machine learning|ml|ai|llm|genai|agentic|analytics|infrastructure|security|game|gameplay|engine|tools?|graphics|rendering|"
                     + "embedded|firmware|systems|system development|api|integration|salesforce|java|python|react|node|\\.net|c\\+\\+|golang|"
                     + "rust|ruby|php|unity|unreal|blockchain|smart contract|database|reliability|build|release|"
-                    + "computer vision|perception|robotics software|distributed|compiler|kernel|network software|ui|ux engineer|gpu|inference)\\b", CI);
+                    + "computer vision|perception|robotics software|distributed|compiler|kernel|network software|ui|ux engineer|gpu|inference|"
+                    + "product engineer|growth engineer|founding engineer)\\b", CI);
 
     /** Never software ICs, whatever else the title says. */
     private static final Pattern ROLE_EXCLUDE = Pattern.compile(
@@ -102,6 +103,8 @@ public final class JobFilters {
     private static final Pattern CANADA_MARK = Pattern.compile("\\b(canada|can|british columbia|bc)\\b|, ?(ON|AB|QC|MB|SK|NS|NB|NL|PE)\\b", CI);
     private static final Pattern CANADA = Pattern.compile("\\b(canada|can|canadian)\\b", CI);
     private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual)\\b", CI);
+    /** "Remote, Global" / "Worldwide": open to Canada too. */
+    private static final Pattern WORLDWIDE = Pattern.compile("\\b(global|worldwide|world-wide|anywhere|any location)\\b", CI);
     private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer)\\b", CI);
 
     /**
@@ -132,7 +135,7 @@ public final class JobFilters {
         if (METRO_VAN.matcher(loc).find() || (!foreign && METRO_TWIN.matcher(loc).find())) return "vancouver";
         if (!foreign && BC.matcher(loc).find()) return "bc";
         boolean remote = remoteFlag || REMOTE.matcher(loc).find();
-        if (remote && (CANADA.matcher(loc).find() || NORTH_AMERICA.matcher(loc).find())) return "remote-canada";
+        if (remote && (CANADA.matcher(loc).find() || NORTH_AMERICA.matcher(loc).find() || (!foreign && WORLDWIDE.matcher(loc).find()))) return "remote-canada";
         // Plain "Canada" (no city) almost always means remote anywhere in Canada.
         if (loc.trim().matches("(?i)(canada|can|ca|remote,? canada|canada,? remote|canada \\(remote\\))")) return "remote-canada";
         if (CAN_UPPER.matcher(loc).find()) return "canada";

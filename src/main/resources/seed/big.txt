@@ -40,3 +40,4 @@ Trulioo
 Thinkific
 Dapper Labs
 AbCellera
+Rogers Communications Inc
