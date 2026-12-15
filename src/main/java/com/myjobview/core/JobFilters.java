@@ -1,7 +1,5 @@
 package com.myjobview.core;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -12,98 +10,150 @@ public final class JobFilters {
 
     // ---------- role ----------
 
+    private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+
     private static final Pattern ROLE_NOUN = Pattern.compile(
-            "\\b(engineer|engineering|developer|programmer|sde|swe|sdet|devops|sre|coder)\\b", Pattern.CASE_INSENSITIVE);
+            "\\b(engineer|engineering|develop+er|programmer|sde|swe|sdet|dev-?ops|sre|coder|tester|"
+                    + "member of technical staff|mts|d[ée]veloppeu\\w*|programmeu\\w*|ing[ée]nieu\\w*)\\b", CI);
+    /** Role nouns that mean software by themselves ("engineer" needs a software-ish word). */
+    private static final Pattern SELF_SUFFICIENT = Pattern.compile(
+            "\\b(develop+er|programmer|sde|swe|sdet|dev-?ops|sre|d[ée]veloppeu\\w*|programmeu\\w*|member of technical staff)\\b", CI);
 
     private static final Pattern SOFTWARE_HINT = Pattern.compile(
-            "\\b(software|developer|programmer|sde|swe|sdet|full[- ]?stack|front[- ]?end|back[- ]?end|web|mobile|ios|android|"
-                    + "devops|sre|site reliability|platform|cloud|data|qa|quality|test|automation|application|applications|"
-                    + "machine learning|ml|ai|infrastructure|security|game|gameplay|engine|tools?|graphics|rendering|"
-                    + "embedded|firmware|systems|api|integration|salesforce|java|python|react|node|\\.net|c\\+\\+|golang|"
+            "\\b(software|logiciels?|full[- ]?stack|front[- ]?end|back[- ]?end|web|mobile|ios|android|"
+                    + "dev-?ops|sre|site reliability|fiabilit[ée]|platform|cloud|data|qa|quality|test|automation|application|applications|"
+                    + "machine learning|ml|ai|llm|genai|agentic|analytics|infrastructure|security|game|gameplay|engine|tools?|graphics|rendering|"
+                    + "embedded|firmware|systems|system development|api|integration|salesforce|java|python|react|node|\\.net|c\\+\\+|golang|"
                     + "rust|ruby|php|unity|unreal|blockchain|smart contract|database|reliability|build|release|"
-                    + "computer vision|perception|robotics software|distributed|compiler|kernel|network software|ui|ux engineer)\\b",
-            Pattern.CASE_INSENSITIVE);
+                    + "computer vision|perception|robotics software|distributed|compiler|kernel|network software|ui|ux engineer|gpu|inference)\\b", CI);
 
-    /** Engineering jobs that aren't software, and non-IC roles. */
-    private static final Pattern EXCLUDE = Pattern.compile(
-            "\\b(mechanical|electrical|civil|structural|chemical|process engineer|manufacturing|hardware|rf engineer|"
-                    + "analog|asic|fpga|pcb|sales|solutions? engineer|pre-?sales|sales engineer|field engineer|"
-                    + "customer success|support engineer|technical support|recruit\\w*|talent|manager|director|head of|"
-                    + "vp|vice president|chief|president|marketing|account executive|technician|geotechnical|"
-                    + "environmental|biomedical engineer|process|quality engineer - manufacturing|validation engineer)\\b",
-            Pattern.CASE_INSENSITIVE);
+    /** Never software ICs, whatever else the title says. */
+    private static final Pattern ROLE_EXCLUDE = Pattern.compile(
+            "\\b(managers?|mgr\\.?|director|head of|vp|vice president|chief|president|gestionnaire|directeur|directrice|"
+                    + "recruit\\w*|talent acquisition|account executive|technician|technicien|sales engineer|solutions? engineer|post-?sales|"
+                    + "solutions? consultant|pre-?sales|field engineer|field applications?|support engineer|technical support|"
+                    + "strategist|non-engineering|release train engineer|solutions? train engineer|scrum master|"
+                    + "consulting (systems )?engineer|business development|sales development|customer success manager)\\b", CI);
+    /** Non-software engineering domains; an explicit software word in the title overrides them. */
+    private static final Pattern DOMAIN_EXCLUDE = Pattern.compile(
+            "\\b(mechanical|m[ée]canique|electrical|[ée]lectrique|civil|structural|chemical|process engineer|manufacturing|hardware|mat[ée]riel|"
+                    + "rf|analog|asic|fpga|pcb|sales|marketing|customer success|talent|geotechnical|environmental|biomedical|"
+                    + "validation engineer|quality engineer - manufacturing|process|electronics?|power(?!\\s*(bi|apps|platform|automate|shell))|"
+                    + "battery|optical|antenna|satellite|payload|egse|propulsion|gnc|guidance|aerospace|radar|controls|"
+                    + "(?<!ai )applications engineer(ing)?|naval|industrial|industrialization|electromechanical|physical layer|design verification|"
+                    + "(engineer i|engineer)\\s*[-–]\\s*design)\\b", CI);
+    private static final Pattern EXPLICIT_SOFTWARE = Pattern.compile(
+            "\\b(software|logiciels?|firmware|sdet|dev-?ops|full[- ]?stack|front[- ]?end|back[- ]?end|data engineer\\w*|"
+                    + "machine learning|ml engineer|programmer|programmeu\\w*|web developer|mobile developer|ios|android)\\b", CI);
+    /** QA roles are software roles even without "engineer": "Software QA Specialist", "QA Analyst". */
+    private static final Pattern QA_ROLE = Pattern.compile(
+            "\\b(qa|quality assurance|test automation)\\b.*\\b(analyst|specialist|tester|engineer|developer|automation|ii|i)\\b"
+                    + "|\\b(software|automation|qa|manual|game) tester\\b|\\bsoftware (dev )?qa\\b|\\bsoftware quality assurance\\b", CI);
+    private static final Pattern EARLY = Pattern.compile("\\b(intern|internship|co-?op|coop|student|new grads?|stagiaire)\\b", CI);
+    private static final Pattern EARLY_TECH = Pattern.compile(
+            "\\b(software|computer|develop\\w*|programm\\w*|engineer|engineering|devops|qa|logiciel|machine learning)\\b", CI);
+    private static final Pattern EARLY_NOT = Pattern.compile(
+            "\\b(analyst|scientist|science|research\\w*|consultant|designer|design|operations|finance|actuarial)\\b", CI);
+    /** "Engineer", "Engineer II", "Engineer - Payments" (Xero, TD); domain words are already excluded above. */
+    private static final Pattern BARE_ENGINEER = Pattern.compile(
+            "^\\s*((junior|intermediate|associate|graduate|jr\\.?)\\s+)?engineer(\\s+(i{1,3}|[1-3]))?\\s*([-–,(:].*)?$", CI);
+    /** "Global Transaction Banking (GTB), Engineer I". */
+    private static final Pattern ENGINEER_AFTER_ORG = Pattern.compile("^[^,]{0,60}\\),?\\s*engineer\\s+(i{1,3}|[1-3])\\b", CI);
 
     public static boolean isSoftwareRole(String title) {
         if (title == null) return false;
-        String t = title.toLowerCase(Locale.ROOT);
-        if (EXCLUDE.matcher(t).find()) {
-            // "Software Engineering Manager" etc. stay out; but "Engineer, Quality Assurance" is fine.
-            return false;
-        }
+        String t = title.strip();
+        if (ROLE_EXCLUDE.matcher(t).find()) return false;
+        if (DOMAIN_EXCLUDE.matcher(t).find() && !EXPLICIT_SOFTWARE.matcher(t).find()) return false;
+        if (QA_ROLE.matcher(t).find()) return true;
+        if (BARE_ENGINEER.matcher(t).matches() || ENGINEER_AFTER_ORG.matcher(t).find()) return true;
+        if (EARLY.matcher(t).find() && EARLY_TECH.matcher(t).find() && !EARLY_NOT.matcher(t).find()) return true;
         if (!ROLE_NOUN.matcher(t).find()) return false;
-        // "developer" and "programmer" are software by themselves; "engineer" needs a software-ish word.
-        if (t.matches(".*\\b(developer|programmer|sde|swe|sdet|devops|sre)\\b.*")) return true;
+        if (SELF_SUFFICIENT.matcher(t).find()) return true;
         return SOFTWARE_HINT.matcher(t).find();
     }
 
     // ---------- location ----------
 
+    /** BC city names that also exist elsewhere (Vancouver WA, Richmond VA/KY, Surrey UK...): only count without a foreign marker. */
+    private static final Pattern METRO_TWIN = Pattern.compile("\\b(vancouver|richmond(?!\\s+hill)|surrey|delta|langley)\\b", CI);
     private static final Pattern METRO_VAN = Pattern.compile(
-            "\\b(vancouver|burnaby|richmond|surrey|coquitlam|port coquitlam|port moody|new westminster|delta|langley|"
+            "\\b(burnaby|coquitlam|port coquitlam|port moody|new westminster|"
                     + "maple ridge|pitt meadows|white rock|north van|west van|squamish|lower mainland|metro vancouver|"
-                    + "greater vancouver)\\b", Pattern.CASE_INSENSITIVE);
+                    + "greater vancouver)\\b", CI);
     private static final Pattern BC = Pattern.compile(
-            "(british columbia|\\bB\\.?C\\.?\\b|victoria,? ?(b|canada|ca\\b)|\\b(kelowna|kamloops|nanaimo|abbotsford|chilliwack|saanich|"
+            "(british columbia|\\bB\\.?C\\.?\\b|\\bV\\d[A-Z] ?\\d[A-Z]\\d\\b|victoria,? ?(b|canada|ca\\b)|\\b(kelowna|kamloops|nanaimo|abbotsford|chilliwack|saanich|"
                     + "langford|colwood|esquimalt|prince george|vernon|penticton|cranbrook|courtenay|comox|campbell river|"
-                    + "mission, ?(bc|canada)|whistler|fort st\\.? john|prince rupert|salmon arm|parksville|powell river)\\b)", Pattern.CASE_INSENSITIVE);
+                    + "mission, ?(bc|canada)|whistler|fort st\\.? john|prince rupert|salmon arm|parksville|powell river|okanagan)\\b)", CI);
     /** Anywhere in Canada outside BC: used only for companies marked Canada-wide (big employers). */
     private static final Pattern CANADA_ANY = Pattern.compile(
             "\\b(canada|ontario|alberta|qu[eé]bec|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|"
-                    + "prince edward island|toronto|waterloo|kitchener|ottawa|montr[eé]al|calgary|edmonton|winnipeg|halifax|"
-                    + "mississauga|markham|saskatoon|regina|hamilton|gatineau|laval|burlington|oakville|vaughan|"
-                    + "london, ?on)\\b|, ?(ON|AB|QC|MB|SK|NS|NB|NL|PE)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern US_VANCOUVER = Pattern.compile(
-            "vancouver,?\\s*(wa\\b|washington|united states|usa?\\b)|\\bwa\\b.*vancouver", Pattern.CASE_INSENSITIVE);
-    private static final Pattern CANADA = Pattern.compile("\\b(canada|can|canadian)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer)\\b", Pattern.CASE_INSENSITIVE);
+                    + "prince edward island|toronto|waterloo|kitchener|ottawa|kanata|montr[eé]al|calgary|edmonton|winnipeg|halifax|"
+                    + "mississauga|markham|saskatoon|regina|hamilton|gatineau|laval|burlington|oakville|vaughan|brampton|richmond hill|"
+                    + "north york|scarborough|etobicoke|guelph|barrie|oshawa|sherbrooke|moncton|fredericton|longueuil|brossard|"
+                    + "pointe-claire|sainte-anne-de-bellevue|london, ?on)\\b|, ?(ON|AB|QC|MB|SK|NS|NB|NL|PE)\\b"
+                    + "|\\b[ABCEGHJ-NPRSTVXY]\\d[A-Z] ?\\d[A-Z]\\d\\b", CI);
+    /** Canadian city names that also exist in the US / UK: ignored when the segment names another country. */
+    private static final Pattern CANADA_TWIN = Pattern.compile("\\b(burlington|hamilton|london|laval|waterloo|vaughan|kingston|windsor)\\b", CI);
+    private static final Pattern CAN_UPPER = Pattern.compile("\\bCAN\\b");
+    private static final Pattern FOREIGN = Pattern.compile(
+            "\\b(united states|usa?|u\\.s\\.|united kingdom|uk|england|australia|virginia|kentucky|california|utah|washington|"
+                    + "wa|va|ky|ut|ny|tx|il|ga|nc|fl|oh|pa|md|dc)\\b", CI);
+    private static final Pattern CANADA_MARK = Pattern.compile("\\b(canada|can|british columbia|bc)\\b|, ?(ON|AB|QC|MB|SK|NS|NB|NL|PE)\\b", CI);
+    private static final Pattern CANADA = Pattern.compile("\\b(canada|can|canadian)\\b", CI);
+    private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual)\\b", CI);
+    private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer)\\b", CI);
 
     /**
      * Returns "vancouver", "bc", "remote-canada", "canada" (on-site elsewhere in Canada; only kept for
      * Canada-wide companies) or null.
-     * A posting listing several locations is kept if any of them qualifies.
+     * A posting listing several locations ("a; b • c | d") is judged per location and gets the best one.
      */
     public static String locationType(String location, boolean remoteFlag) {
         if (location == null) location = "";
-        String loc = location;
-        boolean usVan = US_VANCOUVER.matcher(loc).find();
-        if (METRO_VAN.matcher(loc).find() && !(usVan && !BC.matcher(loc).find() && countMatches(METRO_VAN, loc) == 1)) return "vancouver";
-        if (BC.matcher(loc).find()) return "bc";
+        String best = null;
+        for (String seg : location.split("\\s*(;|•|\\|)\\s*")) {
+            String lt = segmentType(seg, remoteFlag);
+            if (rank(lt) > rank(best)) best = lt;
+        }
+        // "Remote (United States | Canada)" only reads right as a whole.
+        String whole = segmentType(location, remoteFlag);
+        if (rank(whole) > rank(best) && !"vancouver".equals(whole) && !"bc".equals(whole)) best = whole;
+        return best;
+    }
+
+    private static int rank(String lt) {
+        if (lt == null) return 0;
+        return switch (lt) { case "vancouver" -> 4; case "bc" -> 3; case "remote-canada" -> 2; case "canada" -> 1; default -> 0; };
+    }
+
+    private static String segmentType(String loc, boolean remoteFlag) {
+        boolean foreign = FOREIGN.matcher(loc).find() && !CANADA_MARK.matcher(loc).find();
+        if (METRO_VAN.matcher(loc).find() || (!foreign && METRO_TWIN.matcher(loc).find())) return "vancouver";
+        if (!foreign && BC.matcher(loc).find()) return "bc";
         boolean remote = remoteFlag || REMOTE.matcher(loc).find();
         if (remote && (CANADA.matcher(loc).find() || NORTH_AMERICA.matcher(loc).find())) return "remote-canada";
         // Plain "Canada" (no city) almost always means remote anywhere in Canada.
         if (loc.trim().matches("(?i)(canada|can|ca|remote,? canada|canada,? remote|canada \\(remote\\))")) return "remote-canada";
-        if (CANADA_ANY.matcher(loc).find()) return "canada";
+        if (CAN_UPPER.matcher(loc).find()) return "canada";
+        Matcher cm = CANADA_ANY.matcher(loc);
+        while (cm.find()) if (!foreign || !CANADA_TWIN.matcher(cm.group()).matches()) return "canada";
+        if (CANADA.matcher(loc).find() && !remote) return "canada";
         return null;
-    }
-
-    private static int countMatches(Pattern p, String s) {
-        Matcher m = p.matcher(s);
-        int n = 0;
-        while (m.find()) n++;
-        return n;
     }
 
     // ---------- level ----------
 
     public static String level(String title, String description, Double minYears) {
-        String t = title == null ? "" : title.toLowerCase(Locale.ROOT);
-        if (t.matches(".*\\b(intern|internship|co-?op|coop|student|summer)\\b.*")) return "intern";
-        if (t.matches(".*\\b(principal|staff|distinguished|fellow|architect)\\b.*")) return "staff";
-        if (t.matches(".*\\b(senior|sr\\.?|lead|iii|iv|level 3|l3|l4|l5)\\b.*")) return "senior";
+        String t = title == null ? "" : title.toLowerCase(Locale.ROOT).replace("member of technical staff", "mts");
+        if (t.matches(".*\\b(intern|internship|co-?op|coop|student|summer|stagiaire|stage)\\b.*")) return "intern";
+        if (t.matches(".*\\b(principal|principale|staff|distinguished|fellow|architect|architecte)\\b.*")) return "staff";
+        if (t.matches(".*(\\b(senior|sr\\.?|lead|iii|iv|level 3|l3|expert|experienced)\\b|s[ée]nior).*")
+                || t.matches(".*\\b(engineer|developer|programmer|scientist|analyst)\\s*[-–]?\\s*[3-9]\\b.*")) return "senior";
         if (t.matches(".*\\b(new grad|new graduate|graduate|university grad|entry[- ]level|early career|recent grad)\\b.*")) return "new_grad";
-        if (t.matches(".*\\b(junior|jr\\.?|associate|i|level 1|l1|engineer 1|developer 1|apprentice|trainee)\\b.*")) return "junior";
-        if (t.matches(".*\\b(intermediate|mid|ii|level 2|l2|engineer 2|developer 2)\\b.*")) return "intermediate";
+        boolean notJunior = t.matches(".*\\b(vice|associate (director|principal|partner))\\b.*");
+        if (!notJunior && t.matches(".*\\b(junior|jr\\.?|associate|i|level 1|l1|engineer 1|developer 1|apprentice|trainee)\\b.*")) return "junior";
+        if (t.matches(".*\\b(intermediate|interm[ée]diaire|mid|ii|level 2|l2|engineer 2|developer 2)\\b.*")) return "intermediate";
         String d = description == null ? "" : description.toLowerCase(Locale.ROOT);
         if (d.matches("(?s).*\\b(new grad|new graduate|recent graduate|entry[- ]level|early[- ]career)\\b.*")) return "new_grad";
         if (minYears != null) {
@@ -118,23 +168,47 @@ public final class JobFilters {
     // ---------- years of experience ----------
 
     private static final Pattern YEARS = Pattern.compile(
-            "(\\d{1,2})\\s*(?:\\+|plus)?\\s*(?:(?:-|–|to)\\s*(\\d{1,2})\\s*)?\\+?\\s*(?:years?|yrs?)(?:'|’)?\\s*(?:of\\s+)?"
+            "(\\d{1,2})\\s*(?:\\+|plus|or more|or greater)?\\s*(?:(?:-|–|to)\\s*(\\d{1,2})\\s*)?\\+?\\s*(?:years?|yrs?)(?:'|’)?\\s*(?:of\\s+)?"
                     + "(?:[a-z/,+#.\\- ]{0,60}?)(?:experience|exp\\b|industry|professional|working|in\\s)",
             Pattern.CASE_INSENSITIVE);
+    /** Requirement phrasings that need no "experience" word: "5+ years", "at least 5 years", "0-2 years of", "5 years and above". */
+    private static final Pattern YEARS_STRONG = Pattern.compile(
+            "(?:(?:at least|minimum(?: of)?|min\\.?)\\s+(\\d{1,2})\\s*\\+?\\s*(?:years?|yrs?))"
+                    + "|(?:(\\d{1,2})\\s*(?:\\+|or more|plus)\\s*(?:years?|yrs?)(?!\\s+(?:of age|old|in a row)))"
+                    + "|(?:(\\d{1,2})\\s*(?:-|–|to)\\s*\\d{1,2}\\s*(?:years?|yrs?)(?=\\s*(?:of\\b|experience|exp\\b|in\\s|working)))"
+                    + "|(?:(\\d{1,2})\\s*(?:years?|yrs?)\\s+(?:and|or)\\s+(?:above|more|greater))",
+            Pattern.CASE_INSENSITIVE);
+    private static final String[] NUMBER_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"};
+
+    private static String normalizeYears(String d) {
+        String s = d.replace(' ', ' ').replace(' ', ' ').replace(' ', ' ');
+        for (int i = 0; i < NUMBER_WORDS.length; i++)
+            s = s.replaceAll("(?i)\\b" + NUMBER_WORDS[i] + "\\b(?=\\s*(?:\\(\\d+\\)\\s*)?(?:\\+|or more|plus|-|–|to|\\s)*\\s*(?:years?|yrs?)\\b)", String.valueOf(i));
+        return s.replaceAll("(?i)\\b(\\d{1,2})\\s*\\(\\d{1,2}\\)", "$1"); // "two (2) years" -> "2 years"
+    }
 
     /**
-     * Smallest "N+ years of experience" mentioned in the requirements, ignoring absurd values.
-     * Uses the smallest so "3+ years (5+ preferred)" counts as 3.
+     * Years of experience the posting asks for: the FIRST requirement mentioned. (Taking the smallest number anywhere
+     * let side clauses like "1+ year of GenAI" make 5+ year roles look junior.)
      */
     public static Double minYears(String description) {
         if (description == null) return null;
-        Matcher m = YEARS.matcher(description);
-        List<Integer> found = new ArrayList<>();
+        String s = normalizeYears(description);
+        int bestPos = Integer.MAX_VALUE;
+        Integer best = null;
+        Matcher m = YEARS.matcher(s);
         while (m.find()) {
             int a = Integer.parseInt(m.group(1));
-            if (a > 0 && a <= 20) found.add(a);
+            if (a <= 20 && m.start() < bestPos && !s.regionMatches(true, m.start(), "18 years of age", 0, 15)) { bestPos = m.start(); best = a; }
         }
-        if (found.isEmpty()) return null;
-        return (double) found.stream().mapToInt(Integer::intValue).min().getAsInt();
+        Matcher n = YEARS_STRONG.matcher(s);
+        while (n.find()) {
+            for (int g = 1; g <= 4; g++) {
+                if (n.group(g) == null) continue;
+                int a = Integer.parseInt(n.group(g));
+                if (a <= 20 && n.start() < bestPos) { bestPos = n.start(); best = a; }
+            }
+        }
+        return best == null ? null : (double) best;
     }
 }

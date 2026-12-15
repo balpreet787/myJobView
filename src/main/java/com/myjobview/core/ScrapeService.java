@@ -108,6 +108,9 @@ public class ScrapeService {
         Set<Long> seen = new HashSet<>();
         int matched = 0, added = 0;
         for (JobPosting p : all) {
+            if (p.title() == null) continue;
+            if (!p.title().equals(p.title().strip()))
+                p = new JobPosting(p.externalId(), p.title().strip(), p.location(), p.url(), p.description(), p.postedAt(), p.remote());
             if (!JobFilters.isSoftwareRole(p.title())) continue;
             String lt = p.title().toLowerCase(Locale.ROOT);
             if (exclude.stream().anyMatch(lt::contains)) continue;
@@ -120,7 +123,7 @@ public class ScrapeService {
                 matched++;
                 Long id = existing.get(p.externalId());
                 if (id != null) {
-                    db.touchJob(id, p.title(), p.location(), locType, p.url(), p.postedAt());
+                    if (db.touchJob(id, p.title(), p.location(), locType, p.url(), p.postedAt())) rescoreJob(id);
                     seen.add(id);
                     continue;
                 }
@@ -152,20 +155,36 @@ public class ScrapeService {
         progress.message("Re-scoring " + rows.size() + " jobs");
         for (Map<String, Object> row : rows) {
             try {
-                String title = (String) row.get("title"), desc = (String) row.get("description");
-                Double years = JobFilters.minYears(desc);
-                String level = JobFilters.level(title, desc, years);
-                float[] vec = EmbeddingService.fromBytes((byte[]) row.get("embedding"));
-                ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec);
-                long id = ((Number) row.get("id")).longValue();
-                db.jdbc().update("UPDATE job SET level=?, min_years=? WHERE id=?", level, years, id);
-                db.saveScore(id, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()),
-                        vec == null ? EmbeddingService.toBytes(r.jobVector()) : null);
+                rescoreRow(row);
             } catch (Exception e) {
                 log.debug("rescore failed: {}", e.toString());
             }
             progress.step();
         }
         return "Rescored " + rows.size() + " jobs";
+    }
+
+    /** A posting was retitled ("Software Engineer" -> "Senior Software Engineer"): recompute its level and score. */
+    private void rescoreJob(long id) {
+        try {
+            db.jdbc().queryForList("SELECT id, title, description, location, location_type, level, min_years, embedding FROM job WHERE id=?", id)
+                    .forEach(row -> {
+                        try { rescoreRow(row); } catch (Exception e) { log.debug("rescore {} failed: {}", id, e.toString()); }
+                    });
+        } catch (Exception e) {
+            log.debug("rescore {} failed: {}", id, e.toString());
+        }
+    }
+
+    private void rescoreRow(Map<String, Object> row) throws Exception {
+        String title = (String) row.get("title"), desc = (String) row.get("description");
+        Double years = JobFilters.minYears(desc);
+        String level = JobFilters.level(title, desc, years);
+        float[] vec = EmbeddingService.fromBytes((byte[]) row.get("embedding"));
+        ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec);
+        long id = ((Number) row.get("id")).longValue();
+        db.jdbc().update("UPDATE job SET level=?, min_years=? WHERE id=?", level, years, id);
+        db.saveScore(id, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()),
+                vec == null ? EmbeddingService.toBytes(r.jobVector()) : null);
     }
 }

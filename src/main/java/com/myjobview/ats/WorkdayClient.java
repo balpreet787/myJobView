@@ -49,6 +49,8 @@ public class WorkdayClient implements AtsClient {
 
         ObjectNode facets = http.mapper().createObjectNode();
         findCanadaFacet(first.path("facets"), facets);
+        // Some tenants have no "country" facet but a location tree whose top level is countries (NVIDIA: locationHierarchy1).
+        if (facets.isEmpty()) findAnyCanadaValue(first.path("facets"), facets);
         body.set("appliedFacets", facets);
 
         List<JobPosting> out = new ArrayList<>();
@@ -69,6 +71,26 @@ public class WorkdayClient implements AtsClient {
             if (offset >= total || offset >= 2000) break;
         }
         return out;
+    }
+
+    /** Any facet offering exactly "Canada" as a value (searched breadth-first, nested groups included). */
+    private static void findAnyCanadaValue(JsonNode facets, ObjectNode applied) {
+        for (JsonNode f : facets) {
+            String param = f.path("facetParameter").asText("");
+            for (JsonNode v : f.path("values")) {
+                if (!param.isEmpty() && v.has("id") && "Canada".equalsIgnoreCase(v.path("descriptor").asText().strip())) {
+                    applied.putArray(param).add(v.path("id").asText());
+                    return;
+                }
+            }
+        }
+        for (JsonNode f : facets) {
+            JsonNode values = f.path("values");
+            if (values.isArray() && values.size() > 0 && values.get(0).has("facetParameter")) {
+                findAnyCanadaValue(values, applied);
+                if (!applied.isEmpty()) return;
+            }
+        }
     }
 
     /** Workday names the country facet differently per tenant; look for any facet whose name mentions country. */

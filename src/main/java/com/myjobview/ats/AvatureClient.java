@@ -65,6 +65,15 @@ public class AvatureClient implements AtsClient {
         Document doc = Jsoup.parse(http.get(p.url()).body(), p.url());
         StringBuilder sb = new StringBuilder();
         for (Element e : doc.select(".article__content--rich-text")) sb.append(Text.htmlToText(e.html())).append("\n\n");
+        if (sb.isEmpty()) {
+            // Some portals (EA) put the text in plain "details" articles; take the one headed "Description".
+            for (Element art : doc.select("article.article--details")) {
+                Element head = art.selectFirst("h1, h2, h3, h4");
+                Element body = art.selectFirst(".article__content");
+                if (body != null && head != null && head.text().toLowerCase(java.util.Locale.ROOT).contains("description"))
+                    sb.append(Text.htmlToText(body.html())).append("\n\n");
+            }
+        }
         return p.withDescription(sb.toString().strip());
     }
 }

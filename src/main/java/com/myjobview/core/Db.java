@@ -96,10 +96,13 @@ public class Db {
         return id == null ? -1 : id;
     }
 
-    public void touchJob(long id, String title, String location, String locationType, String url, String postedAt) {
+    /** Marks a job as still listed. Returns true when its title changed (so its level and score need recomputing). */
+    public boolean touchJob(long id, String title, String location, String locationType, String url, String postedAt) {
+        String old = jdbc.queryForObject("SELECT title FROM job WHERE id=?", String.class, id);
         // posted_at is filled in if we didn't have it (older rows, or a parser fix), but never overwritten.
         jdbc.update("UPDATE job SET last_seen=?, active=1, title=?, location=?, location_type=?, url=?, posted_at=COALESCE(posted_at, ?) WHERE id=?",
                 Text.now(), title, location, locationType, url, Text.normalizeDate(postedAt), id);
+        return old != null && !old.equals(title);
     }
 
     /** Jobs not seen in this scrape are closed; their tracking status is kept. */
