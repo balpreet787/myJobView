@@ -1,0 +1,171 @@
+package com.myjobview.core;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.myjobview.ats.AtsClient;
+import com.myjobview.ats.JobPosting;
+import com.myjobview.ats.WorkdayClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Pulls every company's board, keeps software jobs in the Vancouver area / remote Canada, scores new ones. */
+@Service
+public class ScrapeService {
+    private static final Logger log = LoggerFactory.getLogger(ScrapeService.class);
+
+    private final Db db;
+    private final DiscoveryService discovery;
+    private final ScoringService scoring;
+    private final ResumeService resume;
+    private final Progress progress;
+    private final AppProperties props;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    public ScrapeService(Db db, DiscoveryService discovery, ScoringService scoring, ResumeService resume,
+                         Progress progress, AppProperties props) {
+        this.db = db;
+        this.discovery = discovery;
+        this.scoring = scoring;
+        this.resume = resume;
+        this.progress = progress;
+        this.props = props;
+    }
+
+    public String scrapeAll() {
+        List<Company> todo = db.companies().stream().filter(Company::enabled).filter(Company::hasBoard).toList();
+        return run(todo);
+    }
+
+    public String scrapeIds(java.util.Collection<Long> ids) {
+        return run(ids.stream().map(db::company).flatMap(Optional::stream).filter(Company::hasBoard).toList());
+    }
+
+    public String scrapeOne(long id) {
+        return run(db.company(id).filter(Company::hasBoard).stream().toList());
+    }
+
+    private String run(List<Company> todo) {
+        progress.setTotal(todo.size());
+        progress.message("Pulling jobs from " + todo.size() + " job boards");
+        AtomicInteger newJobs = new AtomicInteger(), kept = new AtomicInteger(), errors = new AtomicInteger();
+        Semaphore sem = new Semaphore(Math.max(4, props.concurrency() / 2));
+        try (ExecutorService ex = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Company c : todo) {
+                ex.submit(() -> {
+                    try {
+                        sem.acquire();
+                        try {
+                            int[] r = scrape(c);
+                            kept.addAndGet(r[0]);
+                            newJobs.addAndGet(r[1]);
+                        } finally {
+                            sem.release();
+                        }
+                    } catch (Exception e) {
+                        errors.incrementAndGet();
+                    } finally {
+                        progress.step();
+                    }
+                    return null;
+                });
+            }
+        }
+        String s = "Scrape: " + todo.size() + " boards, " + kept.get() + " matching jobs (" + newJobs.get() + " new), "
+                + errors.get() + " boards failed";
+        log.info(s);
+        return s;
+    }
+
+    /** Returns {matched, new}. */
+    int[] scrape(Company c) throws Exception {
+        AtsClient client = discovery.client(c.ats());
+        if (client == null) return new int[]{0, 0};
+        List<JobPosting> all;
+        try {
+            all = client.list(c.atsSlug());
+        } catch (Exception e) {
+            String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+            db.markScraped(c.id(), 0, 0, msg);
+            // Board deleted (404) or showing an HTML page instead of the API: the company has closed its board
+            // (no openings). Treat as empty rather than failed; its careers page still points here.
+            if (msg.contains("HTTP 404") || msg.startsWith("Unexpected character ('<'")) {
+                String shortMsg = msg.replaceAll("\\s+", " ");
+                if (shortMsg.length() > 80) shortMsg = shortMsg.substring(0, 80);
+                db.markScraped(c.id(), 0, 0, "Board closed / no openings right now (" + shortMsg + ")");
+                db.deactivateMissing(c.id(), Set.of());
+                return new int[]{0, 0};
+            }
+            throw e;
+        }
+        Map<String, Long> existing = db.jobIdsByExternal(c.id());
+        List<String> exclude = resume.profile().excludeTitleKeywords.stream().map(s -> s.toLowerCase(Locale.ROOT)).toList();
+        Set<Long> seen = new HashSet<>();
+        int matched = 0, added = 0;
+        for (JobPosting p : all) {
+            if (!JobFilters.isSoftwareRole(p.title())) continue;
+            String lt = p.title().toLowerCase(Locale.ROOT);
+            if (exclude.stream().anyMatch(lt::contains)) continue;
+            try {
+                if (WorkdayClient.locationUnknown(p)) { // list said "2 Locations" or nothing: read it from the posting
+                    p = client.withDescription(c.atsSlug(), p);
+                }
+                String locType = JobFilters.locationType(p.location(), p.remote());
+                if (locType == null || ("canada".equals(locType) && !c.canadaWide())) continue;
+                matched++;
+                Long id = existing.get(p.externalId());
+                if (id != null) {
+                    db.touchJob(id, p.title(), p.location(), locType, p.url(), p.postedAt());
+                    seen.add(id);
+                    continue;
+                }
+                if (p.description() == null) p = client.withDescription(c.atsSlug(), p);
+                Double years = JobFilters.minYears(p.description());
+                String level = JobFilters.level(p.title(), p.description(), years);
+                long newId = db.insertJob(c.id(), p.externalId(), p.title(), p.location(), locType, p.url(),
+                        p.description(), p.postedAt(), level, years);
+                seen.add(newId);
+                added++;
+                ScoringService.Result r = scoring.score(p.title(), p.description(), level, years, locType, null);
+                db.saveScore(newId, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()), EmbeddingService.toBytes(r.jobVector()));
+            } catch (Exception e) {
+                log.debug("{}: posting {} failed: {}", c.name(), p.externalId(), e.toString());
+            }
+        }
+        db.deactivateMissing(c.id(), seen);
+        db.markScraped(c.id(), all.size(), matched, null);
+        return new int[]{matched, added};
+    }
+
+    /** Re-score every active or tracked job (after resume/profile changes). Reuses stored embeddings. */
+    public String rescoreAll() {
+        resume.reload();
+        scoring.refreshResume();
+        List<Map<String, Object>> rows = db.jdbc().queryForList(
+                "SELECT id, title, description, location, location_type, level, min_years, embedding FROM job WHERE active=1 OR status<>'new'");
+        progress.setTotal(rows.size());
+        progress.message("Re-scoring " + rows.size() + " jobs");
+        for (Map<String, Object> row : rows) {
+            try {
+                String title = (String) row.get("title"), desc = (String) row.get("description");
+                Double years = JobFilters.minYears(desc);
+                String level = JobFilters.level(title, desc, years);
+                float[] vec = EmbeddingService.fromBytes((byte[]) row.get("embedding"));
+                ScoringService.Result r = scoring.score(title, desc, level, years, (String) row.get("location_type"), vec);
+                long id = ((Number) row.get("id")).longValue();
+                db.jdbc().update("UPDATE job SET level=?, min_years=? WHERE id=?", level, years, id);
+                db.saveScore(id, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()),
+                        vec == null ? EmbeddingService.toBytes(r.jobVector()) : null);
+            } catch (Exception e) {
+                log.debug("rescore failed: {}", e.toString());
+            }
+            progress.step();
+        }
+        return "Rescored " + rows.size() + " jobs";
+    }
+}

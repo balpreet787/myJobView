@@ -1,0 +1,79 @@
+name,ats,slug
+# Known job boards for big employers whose boards can't be found automatically (custom career sites,
+# or company names that don't match their board). Applied on startup when the company has no board yet
+# or only a guessed one. ats "disabled" turns off a duplicate entry so its jobs aren't counted twice.
+Amazon,amazon,"Vancouver, British Columbia, Canada"
+Microsoft,eightfold,apply.careers.microsoft.com|microsoft.com
+Apple,apple,canada-CANC
+Google,google,Canada
+Netflix (Animation Studios / Games),eightfold,explore.jobs.netflix.net|netflix.com
+Fortinet,oracle,edel.fa.us2.oraclecloud.com|CX_2001
+TELUS,successfactors,careers.telus.com
+TELUS Health,disabled,
+Absolute Software,jobvite,absolute
+DNEG,jobvite,double-negative-visual-effects
+D-Wave,rippling,d-wave-quantum
+D-Wave Quantum Inc.,disabled,
+Article,pinpoint,article
+Atlassian,atlassian,all
+Lululemon,avature,careers.lululemon.com|en_US
+"Salesforce (Slack, Tableau, MuleSoft)",workday,salesforce|wd12|External_Career_Site
+Workday,workday,workday|wd5|Workday
+Autodesk,workday,autodesk|wd1|Ext
+Zillow,workday,zillow|wd5|Zillow_Group_External
+Teradici (HP Anyware),workday,hp|wd5|ExternalCareerSite
+Microchip Technology,workday,microchiphr|wd5|External
+Cisco,workday,cisco|wd5|Cisco_Careers
+RBC,workday,rbc|wd3|RBCGLOBAL1
+Thales,workday,thales|wd3|Careers
+Mastercard,workday,mastercard|wd1|CorporateCareers
+Avigilon (Motorola Solutions),workday,motorolasolutions|wd5|Careers
+Avigilon – Motorola Solutions,disabled,
+TD Bank,workday,td|wd3|TD_Bank_Careers
+Accenture,workday,accenture|wd103|AccentureCareers
+Sierra Wireless (Semtech),workday,semtech|wd1|SemtechCareers
+Arc'teryx,lever,arcteryx.com
+Diligent (Galvanize),greenhouse,diligentcorporation
+Galvanize,disabled,
+Stripe,greenhouse,stripe
+Okta,greenhouse,okta
+Pinterest,greenhouse,pinterest
+Roblox,greenhouse,roblox
+DoorDash,greenhouse,doordashusa
+Hubspot,greenhouse,hubspotjobs
+Twilio,greenhouse,twilio
+Lyft,greenhouse,lyft
+PagerDuty,greenhouse,pagerduty
+Neo Financial,ashby,neofinancial
+KOHO,ashby,koho
+Ramp,ashby,ramp
+Notion,ashby,notion
+Snowflake,ashby,snowflake
+Kraken,ashby,kraken.com
+Zapier,ashby,zapier
+Trulioo,ashby,trulioo
+Lightspeed,ashby,lightspeedhq
+Plaid,ashby,plaid
+Thinkific,ashby,thinkific
+Visier,ashby,visier
+Wealthsimple,ashby,wealthsimple
+"MacDonald, Dettwiler & Associates Ltd. (MDA)",disabled,
+MDA Corporation Ltd,disabled,
+Coast Capital Savings,successfactors,careers.coastcapitalsavings.com
+ICBC,successfactors,careers.icbc.com
+Scotiabank,successfactors,jobs.scotiabank.com
+"Aligned Software Solutions",none,no-openings
+VanHack,none,unsupported:Recruiting marketplace (lists other companies' jobs)
+Infoblox,oracle,efpv.fa.us6.oraclecloud.com|CX_1
+Broadcom (VMware),workday,broadcom|wd1|External_Career
+BMO,workday,bmo|wd3|External
+Manulife,workday,manulife|wd3|MFCJH_Jobs
+University of British Columbia,workday,ubc|wd10|ubcstaffjobs
+Mozilla,greenhouse,mozilla
+Cohere,ashby,cohere
+Motive,greenhouse,gomotive
+2K,greenhouse,2k
+Oracle,oracle,eeho.fa.us2.oraclecloud.com|CX_45001
+CIBC,workday,cibc|wd3|search
+Electronic Arts,avature,jobs.ea.com|en_US
+MDA Space,ukg,recruiting.ultipro.ca|MAC5000MCDW|664818ff-3594-4bec-9f30-3394e59e19f3

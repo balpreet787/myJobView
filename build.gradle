@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.14'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.myjobview'
+version = '0.1.0'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(22) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.xerial:sqlite-jdbc:3.47.1.0'
+    implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+    implementation 'org.jsoup:jsoup:1.18.3'
+    // Small local embedding model (all-MiniLM-L6-v2, ~25MB) that runs in-process on CPU. No Python, no server.
+    implementation 'dev.langchain4j:langchain4j-embeddings-all-minilm-l6-v2:1.7.0-beta13'
+    // Headless Chromium for careers pages that only show their job board after JavaScript runs.
+    // Downloads its browser (~150MB) to ~/Library/Caches/ms-playwright on first use.
+    implementation 'com.microsoft.playwright:playwright:1.65.2'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+tasks.named('test') { useJUnitPlatform() }
+
+// ---- React UI (frontend/) ----
+// Built into src/main/resources/static so the jar serves it. Rebuilt only when frontend sources change.
+// Skip with -PskipFrontend (e.g. on a machine without Node; the last build in static/ is used).
+def npmCmd = System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm'
+tasks.register('npmInstall', Exec) {
+    onlyIf { !project.hasProperty('skipFrontend') }
+    workingDir 'frontend'
+    commandLine npmCmd, 'ci', '--no-audit', '--no-fund'
+    inputs.file 'frontend/package-lock.json'
+    outputs.dir 'frontend/node_modules'
+}
+tasks.register('buildFrontend', Exec) {
+    onlyIf { !project.hasProperty('skipFrontend') }
+    dependsOn 'npmInstall'
+    workingDir 'frontend'
+    commandLine npmCmd, 'run', 'build'
+    inputs.dir 'frontend/src'
+    inputs.files 'frontend/index.html', 'frontend/vite.config.ts', 'frontend/tsconfig.json', 'frontend/package.json'
+    outputs.dir 'src/main/resources/static'
+}
+tasks.named('processResources') { dependsOn 'buildFrontend' }

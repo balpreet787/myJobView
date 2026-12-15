@@ -1,0 +1,10 @@
+# Big companies with no confirmed layoffs of full-time staff, checked against news on 2026-12-08.
+# Shown with a checkmark in the app. Edit this list and restart to change it.
+Databricks
+Roblox
+Ramp
+Figma
+Notion
+Duolingo
+Arc'teryx
+Huawei Canada

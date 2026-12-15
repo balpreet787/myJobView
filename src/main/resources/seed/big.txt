@@ -1,0 +1,42 @@
+# Big employers: for these, software jobs anywhere in Canada are kept (not just Vancouver / BC / remote).
+# Every company in the "office" and "remote-ca" categories is also treated as big.
+# Toggle any company in the dashboard (Companies tab); your choice there wins over this file.
+Microsoft
+Apple
+Amazon
+Google
+Meta
+SAP
+IBM
+Deloitte
+Shopify
+TELUS
+TELUS Digital
+TELUS Health
+Lululemon
+Arc'teryx
+Electronic Arts
+Clio
+Hootsuite
+Absolute Software
+D-Wave
+Global Relay
+Unity Technologies
+Netflix (Animation Studios / Games)
+Industrial Light & Magic
+DNEG
+Sony Pictures Imageworks
+Framestore
+Wētā FX
+Boeing Vancouver
+MDA Corporation Ltd
+Ballard Power Systems
+Best Buy Canada
+Kabam
+The Coalition (Xbox)
+Relic Entertainment
+Visier
+Trulioo
+Thinkific
+Dapper Labs
+AbCellera

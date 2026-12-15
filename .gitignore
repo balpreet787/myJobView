@@ -1,0 +1,10 @@
+build/
+.gradle/
+data/
+*.log
+.idea/
+frontend/node_modules/
+src/main/resources/static/
+.claude/settings.local.json
+frontend/dist/
+.DS_Store

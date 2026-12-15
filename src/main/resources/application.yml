@@ -1,0 +1,34 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:sqlite:data/myjobview.db?journal_mode=WAL&busy_timeout=15000&foreign_keys=on
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 4
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  servlet:
+    multipart:
+      max-file-size: 10MB
+
+myjobview:
+  resume-path: data/resume.pdf
+  profile-path: data/profile.json
+  # How often to pull jobs from every company's job board (cron, server local time). Default: every 6 hours.
+  refresh-cron: "0 0 */6 * * *"
+  # Companies with no job board found get re-checked after this many days.
+  rediscover-after-days: 14
+  # Parallel HTTP requests during scraping/discovery.
+  concurrency: 24
+  # Set false to skip the local embedding model and use plain TF-IDF similarity instead.
+  embeddings-enabled: true
+  # Run discovery + scrape automatically when the app starts and the DB is empty.
+  bootstrap-on-start: true
+  # Use a headless browser (Playwright/Chromium) to find job boards on careers pages that need JavaScript.
+  browser-enabled: true
+  # Browser pages open at once while crawling careers sites.
+  browser-pages: 4

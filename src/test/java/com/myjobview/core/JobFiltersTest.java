@@ -1,0 +1,81 @@
+package com.myjobview.core;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class JobFiltersTest {
+
+    @Test
+    void softwareRoles() {
+        assertTrue(JobFilters.isSoftwareRole("Software Engineer"));
+        assertTrue(JobFilters.isSoftwareRole("Junior Full Stack Developer"));
+        assertTrue(JobFilters.isSoftwareRole("Software Development Engineer"));
+        assertTrue(JobFilters.isSoftwareRole("QA Automation Engineer"));
+        assertTrue(JobFilters.isSoftwareRole("Backend Engineer, Payments"));
+        assertTrue(JobFilters.isSoftwareRole("Gameplay Programmer"));
+        assertTrue(JobFilters.isSoftwareRole("Site Reliability Engineer"));
+        assertFalse(JobFilters.isSoftwareRole("Mechanical Engineer"));
+        assertFalse(JobFilters.isSoftwareRole("Software Engineering Manager"));
+        assertFalse(JobFilters.isSoftwareRole("Solutions Engineer"));
+        assertFalse(JobFilters.isSoftwareRole("Account Executive"));
+        assertFalse(JobFilters.isSoftwareRole("Electrical Engineer II"));
+    }
+
+    @Test
+    void locations() {
+        assertNull(JobFilters.locationType("Vancouver, United States of America", false));
+        assertNull(JobFilters.locationType("Vancouver, WA", false));
+        assertEquals("vancouver", JobFilters.locationType("Vancouver, British Columbia, Canada", false));
+        assertEquals("vancouver", JobFilters.locationType("Burnaby, BC", false));
+        assertEquals("vancouver", JobFilters.locationType("San Francisco; Vancouver, BC", false));
+        assertEquals("vancouver", JobFilters.locationType("CA, BC, Vancouver", false));
+        assertNull(JobFilters.locationType("Vancouver, WA", false));
+        assertEquals("canada", JobFilters.locationType("Toronto, ON", false));
+        assertEquals("canada", JobFilters.locationType("Canada, Ontario, Greater Toronto", false));
+        assertEquals("canada", JobFilters.locationType("Waterloo, Canada", false));
+        assertNull(JobFilters.locationType("Austin, TX, USA", false));
+        assertNull(JobFilters.locationType("London, United Kingdom", false));
+        assertEquals("bc", JobFilters.locationType("Victoria, Canada", false));
+        assertEquals("bc", JobFilters.locationType("Kelowna", false));
+        assertEquals("bc", JobFilters.locationType("Prince George, British Columbia", false));
+        assertNull(JobFilters.locationType("Remote - US", true));
+        assertEquals("remote-canada", JobFilters.locationType("Remote - Canada", false));
+        assertEquals("remote-canada", JobFilters.locationType("Canada", false));
+        assertEquals("bc", JobFilters.locationType("Victoria, BC", false));
+    }
+
+    @Test
+    void levelsAndYears() {
+        assertEquals("senior", JobFilters.level("Senior Software Engineer", "", null));
+        assertEquals("junior", JobFilters.level("Software Engineer I", "", null));
+        assertEquals("new_grad", JobFilters.level("Software Engineer, New Grad 2027", "", null));
+        assertEquals("intermediate", JobFilters.level("Software Developer II", "", null));
+        assertEquals("intern", JobFilters.level("Software Engineering Intern (Co-op)", "", null));
+        assertEquals(3.0, JobFilters.minYears("You have 3+ years of professional experience building APIs. 5+ years preferred experience."));
+        assertEquals(2.0, JobFilters.minYears("2-4 years of software development experience"));
+        assertNull(JobFilters.minYears("Our team of 40 engineers has grown 3x in 2 years."));
+        assertEquals("senior", JobFilters.level("Software Engineer", "Requires 6+ years of experience with Java", 6.0));
+    }
+
+    @Test
+    void careersPageMatching() {
+        assertEquals("greenhouse", DiscoveryService.match("<script src=\"https://boards.greenhouse.io/embed/job_board/js?for=hootsuite\">", "x").orElseThrow().ats());
+        assertEquals("hootsuite", DiscoveryService.match("https://boards.greenhouse.io/embed/job_board/js?for=hootsuite", "x").orElseThrow().slug());
+        assertEquals("arcteryx.com", DiscoveryService.match("<a href=\"https://jobs.lever.co/arcteryx.com\">", "x").orElseThrow().slug());
+        assertEquals("workday|wd5|Workday", DiscoveryService.match("https://workday.wd5.myworkdayjobs.com/en-US/Workday/job/x", "x").orElseThrow().slug());
+        assertEquals("jobber", DiscoveryService.match("https://jobs.ashbyhq.com/jobber", "x").orElseThrow().slug());
+    }
+
+    @Test
+    void dates() {
+        assertEquals("2026-11-20T01:25:55.438Z", Text.normalizeDate("2026-11-20T01:25:55.438Z"));
+        assertEquals("2026-05-28T21:48:18Z", Text.normalizeDate("2026-05-28T17:48:18-04:00"));
+        assertEquals("2026-07-28T17:24:17.254Z", Text.normalizeDate("2026-07-28T10:24:17.254000-07:00"));
+        assertEquals("2026-11-25", Text.normalizeDate("2026-11-25"));
+        assertEquals("2026-10-23T18:20:00Z", Text.normalizeDate("2026-10-23 06:20 PM"));
+        assertEquals("2026-11-27T20:30:04Z", Text.normalizeDate("2026-11-27 20:30:04 UTC"));
+        assertEquals("2026-11-11", Text.normalizeDate("Nov 11, 2026"));
+        assertNull(Text.normalizeDate("yesterday-ish"));
+    }
+}

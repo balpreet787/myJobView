@@ -1,0 +1,131 @@
+# Skill taxonomy. Format: Canonical Name | category | alias1, alias2, ...
+# Matching is case-insensitive on word boundaries unless the alias starts with "=" (case-sensitive), e.g. "=Go".
+# Add your own lines freely; restart (or POST /api/rescore) to apply.
+
+JavaScript | language | javascript, js, es6, ecmascript, vanilla js
+TypeScript | language | typescript, ts
+Python | language | python, python3
+Java | language | java, java 8, java 11, java 17, java 21, j2ee, jvm
+Kotlin | language | kotlin
+C++ | language | c++, cpp, c/c++
+C# | language | c#, csharp, c sharp
+C | language | c/c++, ansi c, =C programming, =C99, =C11
+Go | language | golang, =Go
+Rust | language | rust
+Ruby | language | ruby
+PHP | language | php
+Swift | language | =Swift, swiftui
+Objective-C | language | objective-c, objc
+Scala | language | scala
+Elixir | language | elixir
+Haskell | language | haskell
+Dart | language | dart
+Lua | language | lua
+Perl | language | perl
+Bash | language | bash, shell scripting, shell script, zsh
+PowerShell | language | powershell
+SQL | language | sql, t-sql, pl/sql, plsql
+HTML | language | html, html5
+CSS | language | css, css3, scss, sass
+Solidity | language | solidity
+GraphQL | api | graphql, apollo
+REST APIs | api | restful, rest api, rest apis, restful api, restful apis, rest services
+gRPC | api | grpc, protobuf, protocol buffers
+WebSockets | api | websocket, websockets, socket.io
+
+React | frontend | react, react.js, reactjs, react js, react hooks
+React Native | mobile | react native, react-native
+Expo | mobile | expo
+Next.js | frontend | next.js, nextjs, next js
+Vue | frontend | vue, vue.js, vuejs, nuxt
+Angular | frontend | angular, angularjs
+Svelte | frontend | svelte, sveltekit
+Redux | frontend | redux, zustand, mobx
+Tailwind CSS | frontend | tailwind, tailwindcss, tailwind css
+jQuery | frontend | jquery
+Webpack | frontend | webpack, vite, babel, esbuild
+EJS | frontend | ejs
+Flutter | mobile | flutter
+iOS | mobile | ios, xcode, uikit
+Android | mobile | android, android sdk, jetpack compose
+
+Node.js | backend | node, node.js, nodejs, node js
+Express | backend | =Express, express.js, expressjs
+NestJS | backend | nestjs, nest.js
+Spring | backend | spring boot, springboot, spring framework, spring mvc
+Hibernate | backend | hibernate, jpa
+Django | backend | django
+Flask | backend | flask
+FastAPI | backend | fastapi
+Ruby on Rails | backend | rails, ruby on rails, ror
+.NET | backend | .net, dotnet, .net core, asp.net, asp.net core
+Laravel | backend | laravel
+Microservices | backend | microservices, microservice, service-oriented, soa
+Kafka | backend | kafka, apache kafka
+RabbitMQ | backend | rabbitmq, amqp, sqs, sns, pub/sub, pubsub, message queue, message queues
+Redis | backend | redis, memcached
+
+PostgreSQL | database | postgresql, postgres, psql
+MySQL | database | mysql, mariadb
+MongoDB | database | mongodb, mongo, mongoose
+SQL Server | database | sql server, mssql
+Oracle DB | database | oracle database, oracle db, oracle
+SQLite | database | sqlite
+DynamoDB | database | dynamodb
+Cassandra | database | cassandra, scylladb
+Elasticsearch | database | elasticsearch, opensearch, elastic search, solr
+Firebase | database | firebase, firestore
+Snowflake | database | snowflake
+BigQuery | database | bigquery
+Supabase | database | supabase
+NoSQL | database | nosql
+
+AWS | cloud | aws, amazon web services
+EC2 | cloud | ec2
+S3 | cloud | s3
+RDS | cloud | rds, aurora
+Lambda | cloud | lambda, aws lambda, serverless
+CloudWatch | cloud | cloudwatch
+GCP | cloud | gcp, google cloud, google cloud platform, gke, cloud run
+Azure | cloud | azure, microsoft azure
+Docker | devops | docker, containers, containerization, docker compose
+Kubernetes | devops | kubernetes, k8s, helm, eks, aks
+Terraform | devops | terraform, infrastructure as code, iac, pulumi, cloudformation, cdk
+CI/CD | devops | ci/cd, ci cd, continuous integration, continuous delivery, continuous deployment, github actions, gitlab ci, jenkins, circleci, buildkite
+Linux | devops | linux, unix, ubuntu
+Git | devops | git, github, gitlab, bitbucket, version control
+Monitoring | devops | monitoring, observability, datadog, prometheus, grafana, new relic, splunk, sentry, logging
+Nginx | devops | nginx, apache httpd
+Ansible | devops | ansible, chef, puppet
+
+JUnit | testing | junit, mockito, testng
+Selenium | testing | selenium, webdriver
+Playwright | testing | playwright
+Cypress | testing | cypress
+Jest | testing | jest, vitest, mocha, chai, react testing library
+Pytest | testing | pytest, unittest
+Test Automation | testing | test automation, automated testing, automated tests, automation testing, qa automation, sdet
+Unit Testing | testing | unit testing, unit tests, integration tests, integration testing, tdd, test-driven
+Load Testing | testing | load testing, performance testing, jmeter, k6, gatling, locust
+Postman | testing | postman
+
+Machine Learning | data | machine learning, ml, deep learning
+PyTorch | data | pytorch
+TensorFlow | data | tensorflow, keras
+LLMs | data | llm, llms, large language models, generative ai, genai, rag, langchain, openai, prompt engineering
+Pandas | data | pandas, numpy, scipy
+Spark | data | spark, pyspark, databricks, hadoop
+Airflow | data | airflow, dbt, etl, elt, data pipelines
+Data Structures & Algorithms | cs | data structures, algorithms, data structures and algorithms
+OOP | cs | object-oriented, object oriented, oop, ood, design patterns, solid principles
+Distributed Systems | cs | distributed systems, distributed computing, scalability, high availability
+System Design | cs | system design, software architecture, architecture design
+Agile | process | agile, scrum, kanban, sprint, jira
+Security | cs | application security, appsec, oauth, oauth2, jwt, authentication, owasp, encryption
+
+Unity | games | =Unity, unity3d
+Unreal Engine | games | unreal, unreal engine, ue4, ue5
+OpenGL | games | opengl, vulkan, directx, metal api, shaders, hlsl, glsl
+Blockchain | other | blockchain, web3, ethereum, smart contracts
+Embedded | other | embedded systems, embedded software, firmware, rtos, microcontroller
+Salesforce | other | salesforce, apex, sfdc

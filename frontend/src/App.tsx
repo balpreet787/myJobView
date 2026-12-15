@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, type JobPatch } from './api';
+import type { AppStatus, Job } from './types';
+import { ago, touchVisit, useStored, visitBaseline } from './util';
+import { useAction, useToast } from './components/Toast';
+import JobsTab from './components/JobsTab';
+import JobDrawer from './components/JobDrawer';
+import TrackerTab from './components/TrackerTab';
+import InsightsTab from './components/InsightsTab';
+import CompaniesTab from './components/CompaniesTab';
+import SettingsTab from './components/SettingsTab';
+
+const TABS = [
+  ['jobs', 'Jobs'], ['tracker', 'Tracker'], ['insights', 'Insights'], ['companies', 'Companies'], ['settings', 'Settings'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+// Computed once per page load so NEW badges are stable while you browse.
+const BASELINE = visitBaseline();
+
+export default function App() {
+  const [tab, setTab] = useStored<Tab>('tab', 'jobs');
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [jobsError, setJobsError] = useState<string | null>(null);
+  const [openJobId, setOpenJobId] = useState<number | null>(null);
+  const [status, setStatus] = useState<AppStatus | null>(null);
+  const [serverDown, setServerDown] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0); // bumps when a background task finishes
+  const act = useAction();
+  const toast = useToast();
+
+  const loadJobs = useCallback(async () => {
+    try {
+      setJobs(await api.jobs());
+      setJobsError(null);
+    } catch (e) {
+      setJobsError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+  useEffect(() => { loadJobs(); }, [loadJobs, dataVersion]);
+
+  // Poll background task status: every 2s while a task runs, every 15s otherwise.
+  // Jobs reload whenever the server reports a run finished since the last check. That also catches runs that
+  // started and ended between two polls (scheduled runs, runs started elsewhere, a hidden tab polling rarely).
+  const wasBusy = useRef(false);
+  const lastFinished = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    let timer: number;
+    let cancelled = false;
+    const poll = async () => {
+      let busy = false;
+      try {
+        const s = await api.status();
+        if (cancelled) return;
+        setStatus(s);
+        setServerDown(false);
+        busy = !!s.task;
+        const finishedNew = lastFinished.current !== undefined && s.lastFinished !== lastFinished.current;
+        if ((wasBusy.current && !busy) || finishedNew) {
+          setDataVersion(v => v + 1);
+          // Say so: a reload that keeps the same rows is otherwise invisible.
+          const task = (s.lastFinished ?? '').split(' @')[0] || 'background run';
+          const added = /\((\d+) new\)/.exec(s.lastSummary ?? '')?.[1];
+          toast(`Jobs updated: ${task} finished${added ? ` · ${added} new` : ''}`, 'ok', 8000);
+        }
+        wasBusy.current = busy;
+        lastFinished.current = s.lastFinished;
+        touchVisit();
+      } catch {
+        if (!cancelled) setServerDown(true);
+      }
+      if (!cancelled) timer = window.setTimeout(poll, busy ? 2000 : 15000);
+    };
+    poll();
+    const kick = () => { clearTimeout(timer); poll(); };
+    // Coming back to the tab: check right away instead of waiting out a throttled timer.
+    const onVisible = () => { if (document.visibilityState === 'visible') kick(); };
+    window.addEventListener('mjv:poll', kick);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true; clearTimeout(timer);
+      window.removeEventListener('mjv:poll', kick);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  /** Update a job on the server and patch the local copy (no full reload). */
+  const patchJob = useCallback(async (id: number, patch: JobPatch) => {
+    const updated = await act(() => api.updateJob(id, patch));
+    if (!updated) return undefined;
+    setJobs(js => js?.map(j => j.id === id ? {
+      ...j, status: updated.status, starred: updated.starred, notes: updated.notes, follow_up: updated.follow_up, status_at: updated.status_at,
+    } : j) ?? js);
+    return updated;
+  }, [act]);
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="brand">my<b>Job</b>View</div>
+        <nav className="tabs" aria-label="Sections">
+          {TABS.map(([id, label]) => (
+            <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </nav>
+        <TaskStatus status={status} serverDown={serverDown}
+          onRefresh={() => act(() => api.run('refresh'), 'Job search started').then(r => { if (r) pollNow(); })} />
+      </header>
+      <main>
+        {tab === 'jobs' && <JobsTab jobs={jobs} error={jobsError} baseline={BASELINE} onOpen={setOpenJobId} onPatch={patchJob} />}
+        {tab === 'tracker' && <TrackerTab jobs={jobs ?? []} onOpen={setOpenJobId} onPatch={patchJob} />}
+        {tab === 'insights' && <InsightsTab status={status} version={dataVersion} />}
+        {tab === 'companies' && <CompaniesTab version={dataVersion} />}
+        {tab === 'settings' && <SettingsTab />}
+      </main>
+      {openJobId != null && <JobDrawer id={openJobId} onClose={() => setOpenJobId(null)} onPatch={patchJob} />}
+    </>
+  );
+}
+
+function TaskStatus({ status, serverDown, onRefresh }: { status: AppStatus | null; serverDown: boolean; onRefresh: () => void }) {
+  if (serverDown) return <div className="task err">Server not reachable. Is the Java app running?</div>;
+  if (!status) return <div className="task" />;
+  if (status.task) {
+    const pct = status.total ? Math.min(100, Math.round((100 * status.done) / status.total)) : 0;
+    return (
+      <div className="task" title={status.message ?? status.task}>
+        <span className="spin" />
+        <span className="task-msg">{status.message || status.task}{status.total ? ` · ${Math.min(status.done, status.total)}/${status.total}` : ''}</span>
+        <span className="bar"><i style={{ width: `${pct}%` }} /></span>
+      </div>
+    );
+  }
+  const last = status.lastFinished?.split(' @ ')[1];
+  return (
+    <div className="task">
+      <span>{status.activeJobs} active jobs · {status.companiesWithBoard}/{status.companies} companies with a job board</span>
+      <button className="btn small primary" onClick={onRefresh}
+        title={`Pull new jobs from every company's job board now (also runs every 6 hours).${last ? ` Last run finished ${ago(last)} ago.` : ''}`}>
+        ↻ Refresh jobs
+      </button>
+    </div>
+  );
+}
+
+/** Lets any component ask for an immediate status poll (after starting a task). */
+export const pollNow = () => window.dispatchEvent(new Event('mjv:poll'));
