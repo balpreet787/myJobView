@@ -102,7 +102,7 @@ public final class JobFilters {
                     + "wa|va|ky|ut|ny|tx|il|ga|nc|fl|oh|pa|md|dc)\\b", CI);
     private static final Pattern CANADA_MARK = Pattern.compile("\\b(canada|can|british columbia|bc)\\b|, ?(ON|AB|QC|MB|SK|NS|NB|NL|PE)\\b", CI);
     private static final Pattern CANADA = Pattern.compile("\\b(canada|can|canadian)\\b", CI);
-    private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual)\\b", CI);
+    private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual|home[- ]based)\\b", CI);
     /** "Remote, Global" / "Worldwide": open to Canada too. */
     private static final Pattern WORLDWIDE = Pattern.compile("\\b(global|worldwide|world-wide|anywhere|any location)\\b", CI);
     private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer)\\b", CI);
