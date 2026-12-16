@@ -146,6 +146,7 @@ export default function App() {
         const i = openList.indexOf(openJobId);
         const go = (d: number) => { const n = openList[i + d]; if (n != null) setOpenJobId(n); };
         return <JobDrawer id={openJobId} onClose={() => setOpenJobId(null)} onPatch={patchJob}
+          onDocs={docId => setJobs(js => js?.map(j => j.id === docId ? { ...j, has_docs: 1 } : j) ?? js)}
           pos={i >= 0 ? { index: i, total: openList.length } : undefined} onPrev={i > 0 ? () => go(-1) : undefined}
           onNext={i >= 0 && i < openList.length - 1 ? () => go(1) : undefined} />;
       })()}

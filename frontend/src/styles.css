@@ -490,3 +490,13 @@ kbd { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 
   .fitmap { height: 420px; }
   .palettes { order: 3; }
 }
+
+/* Per-job documents */
+.docs-box { display: flex; flex-direction: column; gap: 8px; }
+.doc-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.doc-slot { border: 1.5px dashed var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.doc-slot.has { border-style: solid; background: var(--panel-2); }
+.doc-slot.over { border-color: var(--accent); background: var(--accent-soft); }
+.doc-slot .doc-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-folder code { font-size: 12px; background: var(--panel-2); padding: 1px 5px; border-radius: 5px; }
+.hint.err { color: var(--bad); }

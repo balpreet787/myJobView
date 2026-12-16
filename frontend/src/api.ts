@@ -1,4 +1,4 @@
-import type { AppStatus, Company, Job, JobDetail, Profile, ProfileResponse, Stats, Status } from './types';
+import type { AppStatus, Company, Job, JobDetail, JobDocs, Profile, ProfileResponse, Stats, Status } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -50,6 +50,14 @@ export const api = {
 
   profile: () => request<ProfileResponse>('/profile'),
   saveProfile: (p: Profile) => request<ProfileResponse>('/profile', { method: 'PUT', body: p }),
+  jobDocs: (id: number) => request<JobDocs>(`/jobs/${id}/docs`),
+  uploadJobDoc: (id: number, kind: 'resume' | 'cover', file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<JobDocs>(`/jobs/${id}/docs/${kind}`, { method: 'POST', body: fd });
+  },
+  revealJobDocs: (id: number) => request<unknown>(`/jobs/${id}/docs/reveal`, { method: 'POST' }),
+  jobDocUrl: (id: number, name: string) => `/api/jobs/${id}/docs/file?name=${encodeURIComponent(name)}`,
   uploadResume: (file: File) => {
     const fd = new FormData();
     fd.append('file', file);

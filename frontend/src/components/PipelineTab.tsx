@@ -98,7 +98,7 @@ export default function PipelineTab({ jobs, onOpen, onPatch, board }: {
             <div key={r.j.id} className={`tl-row tone-${r.tone}`}>
               <button className="tl-title" onClick={() => onOpen(r.j.id, ids)}>
                 <b>{r.j.title}</b>
-                <span className="sub">{r.j.company} · {STATUS_LABEL[r.j.status]}{r.age >= PAST ? ` · ${Math.round(r.age)} days` : ''}</span>
+                <span className="sub">{r.j.company} · {STATUS_LABEL[r.j.status]}{r.j.has_docs ? ' · 📎 docs' : ''}{r.age >= PAST ? ` · ${Math.round(r.age)} days` : ''}</span>
               </button>
               <div className="tl-track" aria-hidden>
                 <i className="tl-today" style={{ left: `${pos(0)}%` }} />

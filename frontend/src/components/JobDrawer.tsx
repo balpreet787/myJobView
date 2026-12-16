@@ -3,8 +3,9 @@ import { api, type JobPatch } from '../api';
 import type { JobDetail } from '../types';
 import { LEVEL_LABEL, LOC_LABEL, postedInfo, typingIn } from '../util';
 import { Drawer, Score, StatusSelect, NoLayoffsTag } from './Common';
+import JobDocsBox from './JobDocsBox';
 
-export default function JobDrawer({ id, onClose, onPatch, pos, onPrev, onNext }: {
+export default function JobDrawer({ id, onClose, onPatch, pos, onPrev, onNext, onDocs }: {
   id: number;
   onClose: () => void;
   onPatch: (id: number, p: JobPatch) => Promise<JobDetail | undefined>;
@@ -12,6 +13,8 @@ export default function JobDrawer({ id, onClose, onPatch, pos, onPrev, onNext }:
   pos?: { index: number; total: number };
   onPrev?: () => void;
   onNext?: () => void;
+  /** Called after a document is saved, so lists can show that this job has one. */
+  onDocs?: (id: number) => void;
 }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +158,9 @@ export default function JobDrawer({ id, onClose, onPatch, pos, onPrev, onNext }:
       <button className="btn primary" disabled={!dirty} onClick={async () => {
         if (await patch({ notes, followUp })) setSaved(true);
       }}>{saved && !dirty ? 'Saved ✓' : 'Save notes'}</button>
+
+      <h4>Your documents</h4>
+      <JobDocsBox jobId={job.id} onSaved={() => onDocs?.(job.id)} />
 
       <h4>Posting</h4>
       <div className="desc">{job.description || 'No description'}</div>

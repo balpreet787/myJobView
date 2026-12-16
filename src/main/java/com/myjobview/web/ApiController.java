@@ -22,11 +22,13 @@ public class ApiController {
     private final ResumeService resume;
     private final ScoringService scoring;
     private final WebsiteFinder websites;
+    private final JobDocs docs;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public ApiController(Db db, Runner runner, Progress progress, DiscoveryService discovery, ScrapeService scrape,
-                         ResumeService resume, ScoringService scoring, WebsiteFinder websites) {
+                         ResumeService resume, ScoringService scoring, WebsiteFinder websites, JobDocs docs) {
         this.websites = websites;
+        this.docs = docs;
         this.db = db;
         this.runner = runner;
         this.progress = progress;
@@ -71,10 +73,10 @@ public class ApiController {
     public List<Map<String, Object>> jobs() {
         List<Map<String, Object>> rows = db.jdbc().queryForList("""
                 SELECT j.id, j.title, j.location, j.location_type, j.url, j.posted_at, j.first_seen, j.last_seen, j.active,
-                       j.level, j.min_years, j.score, j.verdict, j.status, j.starred, j.notes, j.follow_up, j.status_at, j.salary,
+                       j.level, j.min_years, j.score, j.verdict, j.status, j.starred, j.notes, j.follow_up, j.status_at, j.salary, j.docs_dir IS NOT NULL AS has_docs,
                        j.breakdown, c.id AS company_id, c.name AS company, c.category AS company_category, c.ats, c.no_layoffs AS company_no_layoffs
                 FROM job j JOIN company c ON c.id = j.company_id
-                WHERE j.active=1 OR j.status NOT IN ('new','hidden')
+                WHERE j.active=1 OR j.status NOT IN ('new','hidden') OR j.docs_dir IS NOT NULL
                 ORDER BY j.score DESC""");
         for (Map<String, Object> r : rows) {
             Object b = r.remove("breakdown");
@@ -122,6 +124,35 @@ public class ApiController {
         Object b = r.get("breakdown");
         if (b != null) r.put("breakdown", mapper.readValue(b.toString(), Map.class));
         return r;
+    }
+
+    // ---------- your documents for a job (data/applications/"Company - Title"/) ----------
+
+    @GetMapping("/jobs/{id}/docs")
+    public Map<String, Object> docs(@PathVariable long id) throws Exception {
+        return docs.list(id);
+    }
+
+    @PostMapping("/jobs/{id}/docs/{kind}")
+    public Map<String, Object> uploadDoc(@PathVariable long id, @PathVariable String kind, @RequestParam("file") MultipartFile file) throws Exception {
+        return docs.save(id, kind, file);
+    }
+
+    @GetMapping("/jobs/{id}/docs/file")
+    public ResponseEntity<?> docFile(@PathVariable long id, @RequestParam String name) throws Exception {
+        java.nio.file.Path p = docs.file(id, name);
+        String type = java.nio.file.Files.probeContentType(p);
+        if (name.endsWith(".txt") || name.endsWith(".md")) type = "text/plain; charset=utf-8";
+        return ResponseEntity.ok()
+                .header("Content-Type", type == null ? "application/octet-stream" : type)
+                .header("Content-Disposition", org.springframework.http.ContentDisposition.inline().filename(name, java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .body(new org.springframework.core.io.FileSystemResource(p));
+    }
+
+    @PostMapping("/jobs/{id}/docs/reveal")
+    public Map<String, Object> revealDocs(@PathVariable long id) throws Exception {
+        docs.reveal(id);
+        return Map.of("ok", true);
     }
 
     @PatchMapping("/jobs/{id}")
@@ -274,6 +305,11 @@ public class ApiController {
         m.put("topMissingSkills", missing.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(15)
                 .map(e -> Map.of("skill", e.getKey(), "n", e.getValue())).toList());
         return m;
+    }
+
+    @ExceptionHandler(java.nio.file.NoSuchFileException.class)
+    public ResponseEntity<?> missing(java.nio.file.NoSuchFileException e) {
+        return ResponseEntity.status(404).body(Map.of("error", "Not found: " + e.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

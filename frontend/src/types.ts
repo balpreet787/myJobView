@@ -42,6 +42,8 @@ export interface Job {
   status_at: string | null;
   /** Pay range stated in the posting, e.g. "$120k–$160k" or "$40–$50/hr" (" USD" when in US dollars). */
   salary?: string | null;
+  /** You've saved a resume or cover letter for this job. */
+  has_docs?: number | boolean | null;
   company_id: number;
   company: string;
   company_category: string | null;
@@ -139,3 +141,7 @@ export interface Stats {
   topCompanies: { name: string; n: number; apply: number }[];
   topMissingSkills: { skill: string; n: number }[];
 }
+
+export type DocKind = 'resume' | 'cover' | 'info' | 'other';
+export interface JobDocFile { name: string; kind: DocKind; size: number; modified: string }
+export interface JobDocs { folder?: string; files: JobDocFile[] }

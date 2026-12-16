@@ -87,6 +87,7 @@ public class SeedLoader {
                 if (s != null) db.jdbc().update("UPDATE job SET salary=? WHERE id=?", s, row.get("id"));
             }
         }
+        if (!jobCols.contains("docs_dir")) db.jdbc().execute("ALTER TABLE job ADD COLUMN docs_dir TEXT");
         // Older rows stored posting dates as each job system reported them; normalize to ISO.
         for (var row : db.jdbc().queryForList("SELECT id, posted_at FROM job WHERE posted_at IS NOT NULL AND posted_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
                 + " AND posted_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z'")) {

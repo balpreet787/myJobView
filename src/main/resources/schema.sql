@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS job (
     follow_up     TEXT,
     status_at     TEXT,
     salary        TEXT,              -- pay range stated in the posting, e.g. "$120k–$160k"
+    docs_dir      TEXT,              -- folder under data/applications/ holding your resume and cover letter for it
     UNIQUE(company_id, external_id)
 );
 
