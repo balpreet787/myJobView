@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type JobPatch } from './api';
 import type { AppStatus, Job } from './types';
 import { ago, freshPosting, touchVisit, useStored, visitBaseline } from './util';
 import { useAction, useToast } from './components/Toast';
-import JobsTab from './components/JobsTab';
+import JobsTab, { roleKey } from './components/JobsTab';
 import JobDrawer from './components/JobDrawer';
 import TrackerTab from './components/TrackerTab';
+import TodayTab, { DEFAULT_CRITERIA, inCriteria, type Criteria } from './components/TodayTab';
+import ExploreTab from './components/ExploreTab';
+import PipelineTab from './components/PipelineTab';
+import { PALETTES, usePalette } from './theme';
 import InsightsTab from './components/InsightsTab';
 import CompaniesTab from './components/CompaniesTab';
 import SettingsTab from './components/SettingsTab';
 
 const TABS = [
-  ['jobs', 'Jobs'], ['tracker', 'Tracker'], ['insights', 'Insights'], ['companies', 'Companies'], ['settings', 'Settings'],
+  ['today', 'Today'], ['explore', 'Explore'], ['pipeline', 'Pipeline'], ['companies', 'Companies'], ['settings', 'Settings'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -19,7 +23,9 @@ type Tab = (typeof TABS)[number][0];
 const BASELINE = visitBaseline();
 
 export default function App() {
-  const [tab, setTab] = useStored<Tab>('tab', 'jobs');
+  const [storedTab, setTab] = useStored<string>('tab', 'today');
+  const tab: Tab = (TABS.some(([id]) => id === storedTab) ? storedTab : 'today') as Tab;
+  const [palette, setPalette] = usePalette();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [jobsError, setJobsError] = useState<string | null>(null);
   // Tab title shows how many Apply-rated jobs arrived since the last visit, so a background tab tells you when to look.
@@ -28,6 +34,9 @@ export default function App() {
     const n = (jobs ?? []).filter(j => j.active && j.status === 'new' && j.verdict === 'apply' && Date.parse(j.first_seen) > since && freshPosting(j)).length;
     document.title = n ? `(${n}) myJobView` : 'myJobView';
   }, [jobs]);
+  // The Today tab's badge: undecided Apply-rated roles in your criteria (one per role).
+  const [crit] = useStored<Criteria>('crit', DEFAULT_CRITERIA);
+  const todayCount = useMemo(() => new Set((jobs ?? []).filter(j => j.status === 'new' && j.verdict === 'apply' && inCriteria(j, crit)).map(roleKey)).size, [jobs, crit]);
   const [openJobId, setOpenJobId] = useState<number | null>(null);
   // The list the drawer was opened from, so it can step to the previous/next job.
   const [openList, setOpenList] = useState<number[]>([]);
@@ -106,19 +115,30 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <div className="brand">my<b>Job</b>View</div>
+        <div className="brand display">my<b>Job</b>View</div>
         <nav className="tabs" aria-label="Sections">
           {TABS.map(([id, label]) => (
-            <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>
+            <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+              {label}{id === 'today' && todayCount > 0 && <span className="tab-n">{todayCount}</span>}
+            </button>
           ))}
         </nav>
+        <div className="palettes" role="group" aria-label="Colour palette">
+          {PALETTES.map(p => (
+            <button key={p.id} className={palette === p.id ? 'on' : ''} aria-pressed={palette === p.id} title={p.label} aria-label={`${p.label} palette`}
+              onClick={() => setPalette(p.id)} style={{ background: `linear-gradient(135deg, ${p.swatch[0]} 50%, ${p.swatch[1]} 50%)` }} />
+          ))}
+        </div>
         <TaskStatus status={status} serverDown={serverDown}
           onRefresh={() => act(() => api.run('refresh'), 'Job search started').then(r => { if (r) pollNow(); })} />
       </header>
       <main>
-        {tab === 'jobs' && <JobsTab jobs={jobs} error={jobsError} baseline={BASELINE} onOpen={openJob} onPatch={patchJob} keysActive={openJobId == null} />}
-        {tab === 'tracker' && <TrackerTab jobs={jobs ?? []} onOpen={id => openJob(id)} onPatch={patchJob} />}
-        {tab === 'insights' && <InsightsTab status={status} version={dataVersion} />}
+        {tab === 'today' && <TodayTab jobs={jobs} onOpen={openJob} onPatch={patchJob} keysActive={openJobId == null} onGo={setTab} />}
+        {tab === 'explore' && <ExploreTab jobs={jobs} onOpen={openJob} onPatch={patchJob}
+          list={<JobsTab jobs={jobs} error={jobsError} baseline={BASELINE} onOpen={openJob} onPatch={patchJob} keysActive={openJobId == null} />}
+          charts={<InsightsTab status={status} version={dataVersion} />} />}
+        {tab === 'pipeline' && <PipelineTab jobs={jobs ?? []} onOpen={openJob} onPatch={patchJob}
+          board={<TrackerTab jobs={jobs ?? []} onOpen={id => openJob(id)} onPatch={patchJob} />} />}
         {tab === 'companies' && <CompaniesTab version={dataVersion} />}
         {tab === 'settings' && <SettingsTab />}
       </main>

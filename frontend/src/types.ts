@@ -12,6 +12,13 @@ export interface JobSummary {
   skills?: string[] | null;
   /** How many required skills the posting lists that we recognized; a score built on 1-2 is weak. */
   evidence?: number | null;
+  matchedRequired?: string[] | null;
+  partialRequired?: string[] | null;
+  matchedPreferred?: string[] | null;
+  /** 0-1: share of the posting's skills that are on the resume. */
+  skillScore?: number | null;
+  /** How far the score can be trusted, from how many skills were recognized in the posting. */
+  confidence?: 'high' | 'medium' | 'low' | null;
 }
 
 export interface Job {

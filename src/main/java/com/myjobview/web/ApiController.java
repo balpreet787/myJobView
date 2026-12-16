@@ -84,9 +84,14 @@ public class ApiController {
                     Map<String, Object> slim = new LinkedHashMap<>();
                     slim.put("reasons", bd.get("reasons"));
                     slim.put("flags", bd.get("flags"));
+                    slim.put("confidence", bd.get("confidence"));
                     Object sk = bd.get("skills");
                     if (sk instanceof Map<?, ?> skm) {
                         slim.put("missingRequired", skm.get("missingRequired"));
+                        slim.put("matchedRequired", skm.get("matchedRequired"));
+                        slim.put("partialRequired", skm.get("partialRequired"));
+                        slim.put("matchedPreferred", skm.get("matchedPreferred"));
+                        slim.put("skillScore", skm.get("score"));
                         // Every skill the posting asks for, so the list's search finds "react" etc., and how many
                         // required skills were detected at all (a score built on 1-2 skills is weak evidence).
                         List<Object> all = new ArrayList<>();
@@ -124,7 +129,7 @@ public class ApiController {
         if (body.containsKey("status")) {
             String s = String.valueOf(body.get("status"));
             if (!STATUSES.contains(s)) throw new IllegalArgumentException("bad status " + s);
-            db.jdbc().update("UPDATE job SET status=?, status_at=? WHERE id=?", s, Text.now(), id);
+            db.jdbc().update("UPDATE job SET status=?, status_at=? WHERE id=?", s, "new".equals(s) ? null : Text.now(), id);
         }
         if (body.containsKey("notes")) db.jdbc().update("UPDATE job SET notes=? WHERE id=?", body.get("notes"), id);
         if (body.containsKey("followUp")) db.jdbc().update("UPDATE job SET follow_up=? WHERE id=?", Db.blankToNull((String) body.get("followUp")), id);

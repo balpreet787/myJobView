@@ -133,6 +133,10 @@ public class ScoringService {
             // Few skills listed = less evidence; pull toward neutral.
             if (jobSkillCount < 3) skillScore = 0.5 * skillScore + 0.5 * 0.6;
         }
+        // How much the score can be trusted: a posting where we recognized only one or two skills scores on little evidence.
+        String confidence = req.size() >= 4 || jobSkillCount >= 6 ? "high" : jobSkillCount >= 3 ? "medium" : "low";
+        b.put("confidence", confidence);
+        b.put("skillCount", jobSkillCount);
         b.put("skills", Map.of(
                 "score", round(skillScore),
                 "matchedRequired", matchedReq, "partialRequired", partialReq, "missingRequired", missingReq,
@@ -213,6 +217,8 @@ public class ScoringService {
         else if (age == 1) penalty += 5;
         b.put("ageBucket", age);
         int score = (int) Math.round(Math.max(0, Math.min(100, total100 - penalty)));
+        // Thin evidence can still be worth a look, but shouldn't outrank well-evidenced matches.
+        if ("low".equals(confidence)) score = Math.min(score, 76);
         // Senior titles shouldn't reach "apply" on keyword overlap alone.
         if (lvl.equals("staff")) score = Math.min(score, 30);
         if (lvl.equals("senior")) score = Math.min(score, 45);

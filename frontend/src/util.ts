@@ -157,3 +157,29 @@ export function typingIn(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
   return !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 }
+
+const DAY_MS = 864e5;
+/** Days since the job was posted (or first found when the board gives no date). */
+export function ageDays(j: { posted_at: string | null; first_seen: string }): number {
+  return (Date.now() - postedInfo(j).sort) / DAY_MS;
+}
+
+/** Lowest annual pay a posting states, in dollars (hourly × 2080, monthly × 12); 0 when none. */
+export function salaryMin(j: { salary?: string | null }): number {
+  const m = /\$([\d.]+)(k)?/.exec(j.salary ?? '');
+  if (!m) return 0;
+  const v = parseFloat(m[1]) * (m[2] ? 1000 : 1);
+  if (/\/hr/.test(j.salary ?? '')) return v * 2080;
+  if (/\/mo/.test(j.salary ?? '')) return v * 12;
+  return v;
+}
+
+/** How far a job's score can be trusted; older scores without it fall back to the recognized-skill count. */
+export function confidenceOf(j: { summary?: { confidence?: string | null; evidence?: number | null } }): 'high' | 'medium' | 'low' {
+  const c = j.summary?.confidence;
+  if (c === 'high' || c === 'medium' || c === 'low') return c;
+  const e = j.summary?.evidence ?? 0;
+  return e >= 4 ? 'high' : e >= 2 ? 'medium' : 'low';
+}
+
+export const followUpIn = (days: number) => new Date(Date.now() + days * DAY_MS).toLocaleDateString('en-CA');
