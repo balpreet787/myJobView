@@ -6,6 +6,20 @@ Everything stays on your machine. There's no account, no sign-up, and your resum
 
 > **Who it's for:** people looking for software jobs in the Vancouver area or remote in Canada. It works from anywhere, but outside BC most jobs it finds won't match your location.
 
+## What it looks like
+
+**Today**: go through new matches one at a time, with the fit score and the reasons behind it.
+
+![Today tab](docs/screenshots/today.png)
+
+**Explore**: every match on one map, plotted by how many of its skills you have against how many years it asks for, plus the skills holding you back.
+
+![Explore tab](docs/screenshots/explore.png)
+
+**Companies**: every company the app checks, and the job board it found for each one.
+
+![Companies tab](docs/screenshots/companies.png)
+
 ## What you need
 
 - **Java 22.** The build asks for this exact version, and an older or newer JDK won't work. On a Mac with Homebrew: `brew install openjdk@22`. Or download it from [Adoptium](https://adoptium.net/temurin/releases/?version=22).
