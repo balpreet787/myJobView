@@ -113,7 +113,7 @@ export default function SettingsTab() {
           <input type="number" step="0.25" min="0" value={form.yearsExperience}
             onChange={e => setForm({ ...form, yearsExperience: e.target.valueAsNumber })} />
         </label>
-        <p className="hint">Your co-op (12 months) plus contract work (since Sept 2025). Set it to whatever you'd honestly claim.</p>
+        <p className="hint">Count co-ops, internships and contract work. Set it to whatever you'd honestly claim on an application.</p>
         <span className="lbl">Target levels</span>
         <div className="checks">
           {TARGETABLE.map(l => (
