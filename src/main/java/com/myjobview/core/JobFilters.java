@@ -147,6 +147,35 @@ public final class JobFilters {
 
     // ---------- level ----------
 
+    /**
+     * How the posting's opening describes the role itself: "seeking a Senior Software QA Specialist", "join us as a
+     * Staff Engineer". Not other people: "work with a senior engineer", "report to a Senior Manager".
+     */
+    private static final Pattern SELF_LEVEL = Pattern.compile(
+            "(?:^|\\b(\\p{L}+)\\s+)(?:a|an)\\s+(?:(?:experienced|highly[- ]skilled|skilled|talented|dynamic|motivated|passionate|driven|seasoned|hands-on|exceptional|strong|proven|accomplished)\\s+)*"
+                    + "(senior|sr\\.?|lead|staff|principal)\\s+(?:[\\p{L}+#./&-]+\\s+){0,4}?"
+                    + "(engineers?|developers?|specialists?|analysts?|scientists?|programmers?|architects?|consultants?|designers?|administrators?|testers?|sdets?)\\b",
+            CI);
+    private static final java.util.Set<String> NOT_SELF = java.util.Set.of(
+            "to", "with", "alongside", "from", "by", "under", "beside", "and", "or", "of", "like", "shadow", "shadowing",
+            "mentor", "mentored", "supporting", "support", "assist", "assisting", "help", "helping", "partner", "pair", "than");
+    private static final Pattern NOT_ROLE_NEXT = Pattern.compile("^\\s*(manager|director|leadership|management|stakeholders?|vice|vp|executive)", CI);
+
+    /** "senior" or "staff" when the posting's opening describes the role that way, else null. */
+    static String selfDescribedLevel(String description) {
+        if (description == null) return null;
+        String head = description.length() > 1500 ? description.substring(0, 1500) : description;
+        Matcher m = SELF_LEVEL.matcher(head);
+        while (m.find()) {
+            String before = m.group(1);
+            if (before != null && NOT_SELF.contains(before.toLowerCase(Locale.ROOT))) continue;
+            if (NOT_ROLE_NEXT.matcher(head.substring(m.end(2))).find()) continue;
+            String w = m.group(2).toLowerCase(Locale.ROOT);
+            return w.equals("staff") || w.equals("principal") ? "staff" : "senior";
+        }
+        return null;
+    }
+
     public static String level(String title, String description, Double minYears) {
         String t = title == null ? "" : title.toLowerCase(Locale.ROOT).replace("member of technical staff", "mts");
         if (t.matches(".*\\b(intern|internship|co-?op|coop|student|summer|stagiaire|stage)\\b.*")) return "intern";
@@ -157,6 +186,9 @@ public final class JobFilters {
         boolean notJunior = t.matches(".*\\b(vice|associate (director|principal|partner))\\b.*");
         if (!notJunior && t.matches(".*\\b(junior|jr\\.?|associate|i|level 1|l1|engineer 1|developer 1|apprentice|trainee)\\b.*")) return "junior";
         if (t.matches(".*\\b(intermediate|interm[ée]diaire|mid|ii|level 2|l2|engineer 2|developer 2)\\b.*")) return "intermediate";
+        // The title gave no level: trust how the posting's opening describes the role ("seeking a Senior ...").
+        String self = selfDescribedLevel(description);
+        if (self != null) return self;
         String d = description == null ? "" : description.toLowerCase(Locale.ROOT);
         if (d.matches("(?s).*\\b(new grad|new graduate|recent graduate|entry[- ]level|early[- ]career)\\b.*")) return "new_grad";
         if (minYears != null) {
