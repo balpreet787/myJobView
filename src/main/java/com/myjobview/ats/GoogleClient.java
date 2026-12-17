@@ -29,17 +29,25 @@ public class GoogleClient implements AtsClient {
     @Override public String id() { return "google"; }
     @Override public String boardUrl(String slug) { return BASE + "?location=" + URLEncoder.encode(slug, StandardCharsets.UTF_8); }
 
+    /**
+     * Google's robots.txt lets tools read a results page but not "page=" (any page, even the first), so instead of
+     * paging we run a few narrow searches and read the first 20 results of each: early and mid career, and the
+     * newest software and developer roles. Canada has about 50 postings in all; these cover the software ones.
+     */
+    private static final List<String> SEARCHES = List.of("&target_level=EARLY&sort_by=date", "&target_level=MID&sort_by=date",
+            "&q=software&sort_by=date", "&q=developer&sort_by=date", "&sort_by=date");
+
     @Override
     public List<JobPosting> list(String slug) throws Exception {
-        List<JobPosting> out = new ArrayList<>();
-        for (int page = 1; page <= 40; page++) {
-            String url = boardUrl(slug) + "&page=" + page;
+        java.util.Map<String, JobPosting> byId = new java.util.LinkedHashMap<>();
+        for (String search : SEARCHES) {
+            String url = boardUrl(slug) + search;
             Http.Resp r = http.get(url);
             if (!r.ok()) throw new java.io.IOException("HTTP " + r.status() + " for " + url);
             Matcher m = DATA.matcher(r.body());
             if (!m.find()) throw new java.io.IOException("Google careers page format changed (no ds:1 data)");
             JsonNode jobs = http.mapper().readTree(m.group(1)).path(0);
-            if (!jobs.isArray() || jobs.isEmpty()) break;
+            if (!jobs.isArray() || jobs.isEmpty()) continue;
             for (JsonNode j : jobs) {
                 String id = j.path(0).asText(), title = j.path(1).asText();
                 List<String> locs = new ArrayList<>();
@@ -50,11 +58,10 @@ public class GoogleClient implements AtsClient {
                 String loc = String.join("; ", locs);
                 long posted = j.path(12).path(0).asLong(0);
                 String slugTitle = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-                out.add(new JobPosting(id, title, loc, BASE + id + "-" + slugTitle, desc.strip(),
+                byId.putIfAbsent(id, new JobPosting(id, title, loc, BASE + id + "-" + slugTitle, desc.strip(),
                         posted > 0 ? Text.epochMs(posted * 1000) : null, loc.toLowerCase(Locale.ROOT).contains("remote")));
             }
-            if (jobs.size() < 20) break;
         }
-        return out;
+        return new ArrayList<>(byId.values());
     }
 }

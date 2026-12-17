@@ -182,3 +182,12 @@ Export Development Canada,workable,export-development-canada
 Tecsys,workable,tecsys
 Borrowell,workable,borrowell
 Nuvei,workable,nuvei
+Ciena,workday,ciena|wd5|Careers
+National Bank of Canada,avature,emplois.bnc.ca|en_CA
+Siemens,avature,jobs.siemens.com|en_US|externaljobs|canada
+# Brightly is a Siemens company: its postings are on the Siemens board above.
+Brightly Software,disabled,
+GeoComply Solutions Inc.,lever,geocomply-2
+Xperi,jobvite,xperi
+# Intuit: robots.txt keeps tools out of /search-jobs/; its Canada page lists the same postings.
+Intuit,site,https://jobs.intuit.com/location/canada-jobs/27595/6251999/2

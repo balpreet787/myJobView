@@ -12,5 +12,6 @@ public record AppProperties(
         boolean embeddingsEnabled,
         boolean bootstrapOnStart,
         boolean browserEnabled,
-        int browserPages) {
+        int browserPages,
+        String robotsExceptions) {
 }

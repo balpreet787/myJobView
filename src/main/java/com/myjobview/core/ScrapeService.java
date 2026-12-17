@@ -9,15 +9,21 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Pulls every company's board, keeps software jobs in the Vancouver area / remote Canada, scores new ones. */
 @Service
 public class ScrapeService {
     private static final Logger log = LoggerFactory.getLogger(ScrapeService.class);
+    /** A board still going after this long is stopped, so one slow server can't hold up the whole scrape. */
+    private static final long BOARD_DEADLINE_MIN = 15;
 
     private final Db db;
     private final DiscoveryService discovery;
@@ -61,7 +67,7 @@ public class ScrapeService {
                     try {
                         sem.acquire();
                         try {
-                            int[] r = scrape(c);
+                            int[] r = scrapeWithDeadline(c);
                             kept.addAndGet(r[0]);
                             newJobs.addAndGet(r[1]);
                         } finally {
@@ -83,6 +89,21 @@ public class ScrapeService {
         return s;
     }
 
+    private int[] scrapeWithDeadline(Company c) throws Exception {
+        FutureTask<int[]> task = new FutureTask<>(() -> scrape(c));
+        Thread.ofVirtual().name("scrape-" + c.id()).start(task);
+        try {
+            return task.get(BOARD_DEADLINE_MIN, TimeUnit.MINUTES);
+        } catch (TimeoutException e) {
+            task.cancel(true); // interrupts its network waits; the jobs from the last good scrape stay as they were
+            log.info("{}: stopped after {} minutes", c.name(), BOARD_DEADLINE_MIN);
+            db.markScraped(c.id(), 0, 0, "Stopped after " + BOARD_DEADLINE_MIN + " minutes (board too slow); jobs kept from the last scrape");
+            throw e;
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof Exception ex ? ex : e;
+        }
+    }
+
     /** Returns {matched, new}. */
     int[] scrape(Company c) throws Exception {
         AtsClient client = discovery.client(c.ats());
@@ -90,6 +111,15 @@ public class ScrapeService {
         List<JobPosting> all;
         try {
             all = client.list(c.atsSlug());
+        } catch (Http.RobotsDisallowed e) {
+            if (e.unreadable()) { // robots.txt unreachable right now: a failed board, try again next time
+                db.markScraped(c.id(), 0, 0, e.getMessage());
+                throw e;
+            }
+            // The site asks automated clients not to read this board: don't, and stop listing what we read before.
+            db.markScraped(c.id(), 0, 0, "Not read: the site's robots.txt asks automated tools not to (" + e.getMessage() + ")");
+            db.deactivateMissing(c.id(), Set.of());
+            return new int[]{0, 0};
         } catch (Exception e) {
             String msg = e.getMessage() == null ? e.toString() : e.getMessage();
             db.markScraped(c.id(), 0, 0, msg);
@@ -109,6 +139,7 @@ public class ScrapeService {
         Set<Long> seen = new HashSet<>();
         int matched = 0, added = 0;
         for (JobPosting p : all) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException("stopped"); // past the deadline
             if (p.title() == null) continue;
             if (!p.title().equals(p.title().strip()))
                 p = new JobPosting(p.externalId(), p.title().strip(), p.location(), p.url(), p.description(), p.postedAt(), p.remote());
@@ -119,7 +150,9 @@ public class ScrapeService {
                 if (WorkdayClient.locationUnknown(p)) { // list said "2 Locations" or nothing: read it from the posting
                     p = client.withDescription(c.atsSlug(), p);
                 }
-                String locType = JobFilters.locationType(p.location(), p.remote());
+                String locType = JobFilters.locationType(p.title(), p.location(), p.remote());
+                // A BC-headquartered company's posting listed only as "Remote" is remote from here (Mogo).
+                if (locType == null && "hq".equals(c.category()) && JobFilters.isBareRemote(p.location())) locType = "remote-canada";
                 if (locType == null || ("canada".equals(locType) && !c.canadaWide())) continue;
                 matched++;
                 Long id = existing.get(p.externalId());
@@ -138,6 +171,8 @@ public class ScrapeService {
                 ScoringService.Result r = scoring.score(p.title(), p.description(), level, years, locType, null, p.postedAt());
                 db.saveScore(newId, r.score(), r.verdict(), mapper.writeValueAsString(r.breakdown()), EmbeddingService.toBytes(r.jobVector()));
                 db.jdbc().update("UPDATE job SET salary=? WHERE id=?", JobFilters.salary(p.description()), newId);
+            } catch (InterruptedException e) {
+                throw e; // past the deadline: stop before deactivateMissing sees a partial list
             } catch (Exception e) {
                 log.debug("{}: posting {} failed: {}", c.name(), p.externalId(), e.toString());
             }

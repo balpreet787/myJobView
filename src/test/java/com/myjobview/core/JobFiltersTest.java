@@ -46,6 +46,60 @@ class JobFiltersTest {
     }
 
     @Test
+    void titlesTheFilterUsedToDrop() {
+        assertTrue(JobFilters.isSoftwareRole("Android / Linux Networking - Software Eng"));
+        assertTrue(JobFilters.isSoftwareRole("Pipeline TD"));
+        assertTrue(JobFilters.isSoftwareRole("Experienced Pipeline TD"));
+        assertTrue(JobFilters.isSoftwareRole("Pipeline Technical Director"));
+        assertTrue(JobFilters.isSoftwareRole("Consultant, Java Back End Development"));
+        assertTrue(JobFilters.isSoftwareRole("Performance Tester"));
+        assertFalse(JobFilters.isSoftwareRole("Pipeline Supervisor"));
+        assertFalse(JobFilters.isSoftwareRole("Pipeline TD Supervisor"));
+        assertFalse(JobFilters.isSoftwareRole("Lighting TD"));
+        assertFalse(JobFilters.isSoftwareRole("Business Development Representative"));
+        assertFalse(JobFilters.isSoftwareRole("Learning & Development Partner"));
+        assertFalse(JobFilters.isSoftwareRole("Engineer, Asset Management"));
+        assertTrue(JobFilters.isSoftwareRole("Software Engineer, Asset Management Platform"));
+        assertTrue(JobFilters.isSoftwareRole("Engineer - Payments"));
+        assertTrue(JobFilters.isSoftwareRole("Java Developer - Asset Management"));
+        assertTrue(JobFilters.isSoftwareRole(".NET Development Consultant"));
+        assertFalse(JobFilters.isSoftwareRole("Engineer, Substation"));
+        assertFalse(JobFilters.isSoftwareRole("Supervisor - Software Development"));
+        assertFalse(JobFilters.isSoftwareRole("Team Lead, Software Development"));
+    }
+
+    @Test
+    void placesThatOnlyLookCanadian() {
+        assertNull(JobFilters.locationType("Lima, LIM, PE, 15047", false));
+        assertNull(JobFilters.locationType("San Isidro, LIM, PE", false));
+        assertNull(JobFilters.locationType("Amsterdam, NL, 1083 HP", false));
+        assertNull(JobFilters.locationType("Barendrecht, NL, 2991 LT", false));
+        assertEquals("canada", JobFilters.locationType("St. John's, NL, CA", false));
+        assertEquals("canada", JobFilters.locationType("Charlottetown, PE", false));
+        assertEquals("canada", JobFilters.locationType("Toronto, ON; Lima, LIM, PE", false));
+    }
+
+    @Test
+    void remoteWordings() {
+        assertEquals("remote-canada", JobFilters.locationType("Remote-NAMER", true));
+        assertEquals("remote-canada", JobFilters.locationType("NAMER and LatAm", true));
+        assertNull(JobFilters.locationType("Remote", true));
+        assertTrue(JobFilters.isBareRemote("Remote"));
+        assertTrue(JobFilters.isBareRemote(" (Remote) "));
+        assertTrue(JobFilters.isBareRemote("Fully Remote"));
+        assertFalse(JobFilters.isBareRemote("Remote - US"));
+        assertFalse(JobFilters.isBareRemote(null));
+        assertEquals("remote-canada", JobFilters.locationType("Software Developer - Remote Canada", "Toronto, ON", false));
+        assertEquals("remote-canada", JobFilters.locationType("BC, Senior Pipeline Engineer, AI Tools", "Remote", true));
+        // "(Remote) - Ontario" is remote within Ontario: not open to someone in BC, so it stays an Ontario job.
+        assertEquals("canada", JobFilters.locationType("Product Developer (Remote) - Ontario", "Ontario", false));
+        assertNull(JobFilters.locationType("Senior Software Engineer, Backend", "Remote", true));
+        assertNull(JobFilters.locationType("Software Engineer (Can be remote)", "Remote", true));
+        assertEquals("remote-canada", JobFilters.locationType("Software Development Engineer (CAN)", "Remote", true));
+        assertEquals("vancouver", JobFilters.locationType("Software Engineer (Remote)", "Vancouver, BC", true));
+    }
+
+    @Test
     void levelsAndYears() {
         assertEquals("senior", JobFilters.level("Senior Software Engineer", "", null));
         assertEquals("junior", JobFilters.level("Software Engineer I", "", null));

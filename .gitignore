@@ -8,3 +8,5 @@ src/main/resources/static/
 .claude/settings.local.json
 frontend/dist/
 .DS_Store
+# A copy of your resume saved next to the code; your data lives in data/ and never belongs in the repo
+/resume.pdf

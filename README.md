@@ -83,4 +83,5 @@ Click any job to see the full posting, why it scored the way it did, and which s
 - **Port 8080 already in use?** Something else is running on it. Close that program, or change `server.port` in `src/main/resources/application.yml`.
 - **"Cannot find a Java installation… languageVersion=22"**: Java 22 isn't installed, or Gradle can't find it. Install it (see [What you need](#what-you-need)) and try again.
 - **Slow computer?** In `src/main/resources/application.yml`, lower `concurrency`, or set `browser-enabled: false`. The browser setting means it finds a few fewer job boards, but the app runs lighter.
+- **robots.txt:** the app reads each site's robots.txt and skips pages it asks tools not to read. Those boards show "Not read" on the Companies tab. To read one anyway, add its URL to `data/robots-exceptions.txt`, one per line.
 - **How the scores work:** your resume skills are matched against each posting's skills, along with the job's level, the years of experience it asks for, and how old the posting is. **Settings → How the score works** has the details. Scores are a rough guide, not a verdict, so read the posting.

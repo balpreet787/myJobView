@@ -352,7 +352,8 @@ public class DiscoveryService {
                     slug = m.group(1) + "|" + m.group(2) + "|" + site;
                 } else {
                     slug = m.group(1).replaceAll("[.]$", "");
-                    if (BAD_SLUGS.contains(slug.toLowerCase(Locale.ROOT)) || slug.length() < 2) continue;
+                    // "__assets__" and similar are the vendor's own script folders, not a company's board (Xperi).
+                    if (BAD_SLUGS.contains(slug.toLowerCase(Locale.ROOT)) || slug.length() < 2 || slug.startsWith("_")) continue;
                 }
                 return Optional.of(new Found(bp.ats, slug, page));
             }

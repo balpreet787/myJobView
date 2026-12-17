@@ -23,7 +23,8 @@ import java.util.function.Function;
 @Component
 public class BrowserPool {
     private static final Logger log = LoggerFactory.getLogger(BrowserPool.class);
-    private static final String UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+    /** The browser's own user agent (it says HeadlessChrome) plus our product token; read once from the browser. */
+    private static volatile String browserUa;
     private static final long IDLE_MS = 120_000;
     /** After Chromium fails to start, wait this long before trying again (it can fail transiently, e.g. around sleep). */
     private static final long RETRY_MS = 5 * 60_000;
@@ -37,7 +38,10 @@ public class BrowserPool {
     private volatile String failure;
     private volatile long failedAt;
 
-    public BrowserPool(AppProperties props) {
+    private final Http http;
+
+    public BrowserPool(AppProperties props, Http http) {
+        this.http = http;
         this.enabled = props.browserEnabled();
         int n = Math.max(1, props.browserPages() == 0 ? 4 : props.browserPages());
         if (!enabled) return;
@@ -137,17 +141,19 @@ public class BrowserPool {
     }
 
     /** Runs the task; completes its result on success and returns the error (without completing) on failure. */
-    private static <T> Throwable runTask(Task<T> task, Browser browser) {
+    private <T> Throwable runTask(Task<T> task, Browser browser) {
         BrowserContext ctx = null;
         try {
             ctx = browser.newContext(new Browser.NewContextOptions()
-                    .setUserAgent(UA).setLocale("en-CA").setViewportSize(1366, 900).setJavaScriptEnabled(true));
+                    .setUserAgent(userAgent(browser)).setLocale("en-CA").setViewportSize(1366, 900).setJavaScriptEnabled(true));
             ctx.setDefaultTimeout(15_000);
             ctx.setDefaultNavigationTimeout(20_000);
-            // Images, fonts and video aren't needed to find links and job lists.
+            // Images, fonts and video aren't needed to find links and job lists. Pages, and the data their scripts
+            // load, are only fetched where the site's robots.txt allows it.
             ctx.route("**/*", r -> {
                 String type = r.request().resourceType();
                 if (type.equals("image") || type.equals("media") || type.equals("font")) r.abort();
+                else if ((type.equals("document") || type.equals("xhr") || type.equals("fetch")) && !robotsAllow(r.request().url())) r.abort("blockedbyclient");
                 else r.resume();
             });
             task.result.complete(task.fn.apply(ctx));
@@ -157,6 +163,28 @@ public class BrowserPool {
         } finally {
             if (ctx != null) try { ctx.close(); } catch (Exception ignored) { }
         }
+    }
+
+    private boolean robotsAllow(String url) {
+        try {
+            return http.robotsAllow(url);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IllegalArgumentException e) { // not a URL java.net.URI accepts; nothing to check it against
+            return true;
+        }
+    }
+
+    private static String userAgent(Browser browser) {
+        String ua = browserUa;
+        if (ua == null) {
+            try (BrowserContext probe = browser.newContext()) {
+                ua = probe.newPage().evaluate("() => navigator.userAgent") + " " + Http.PRODUCT + "/1.0";
+            }
+            browserUa = ua;
+        }
+        return ua;
     }
 
     private static final java.util.regex.Pattern DRIVER_GONE = java.util.regex.Pattern.compile(

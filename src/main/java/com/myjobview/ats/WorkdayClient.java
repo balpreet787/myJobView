@@ -17,6 +17,8 @@ import java.util.Locale;
  */
 @Component
 public class WorkdayClient implements AtsClient {
+    /** Tenants without a country facet are read in full; GE Vernova lists about 2,200 postings worldwide. */
+    private static final int MAX_POSTINGS = 3000;
     private final Http http;
 
     public WorkdayClient(Http http) { this.http = http; }
@@ -63,12 +65,15 @@ public class WorkdayClient implements AtsClient {
             if (!posts.isArray() || posts.isEmpty()) break;
             for (JsonNode j : posts) {
                 String path = j.path("externalPath").asText();
-                out.add(new JobPosting(path, j.path("title").asText(), j.path("locationsText").asText(""),
+                String loc = j.path("locationsText").asText("").strip();
+                // Some tenants (Thomson Reuters, Accenture) leave locationsText out and put the city among the
+                // unlabelled bulletFields; null makes the scrape read the place from the posting itself.
+                out.add(new JobPosting(path, j.path("title").asText(), loc.isEmpty() ? null : loc,
                         s.host() + "/en-US/" + s.site() + path, null, Text.relativeToIso(j.path("postedOn").asText("")),
-                        j.path("locationsText").asText("").toLowerCase(Locale.ROOT).contains("remote")));
+                        loc.toLowerCase(Locale.ROOT).contains("remote") || remoteType(j)));
             }
             offset += 20;
-            if (offset >= total || offset >= 2000) break;
+            if (offset >= total || offset >= MAX_POSTINGS) break;
         }
         return out;
     }
@@ -118,11 +123,17 @@ public class WorkdayClient implements AtsClient {
     public JobPosting withDescription(String slug, JobPosting p) throws Exception {
         Site s = parse(slug);
         JsonNode info = http.getJson(s.api() + p.externalId()).path("jobPostingInfo");
-        StringBuilder loc = new StringBuilder(info.path("location").asText(p.location()));
+        StringBuilder loc = new StringBuilder(info.path("location").asText(p.location() == null ? "" : p.location()));
         for (JsonNode l : info.path("additionalLocations")) loc.append("; ").append(l.asText());
         String posted = info.has("startDate") ? info.path("startDate").asText() : p.postedAt();
-        return new JobPosting(p.externalId(), p.title(), loc.toString(), p.url(),
-                Text.htmlToText(info.path("jobDescription").asText("")), posted, p.remote());
+        return new JobPosting(p.externalId(), p.title(), loc.isEmpty() ? null : loc.toString(), p.url(),
+                Text.htmlToText(info.path("jobDescription").asText("")), posted, p.remote() || remoteType(info));
+    }
+
+    /** Tenants that label work arrangements say "Remote", "Hybrid" or "On-site" in remoteType. */
+    private static boolean remoteType(JsonNode j) {
+        String t = j.path("remoteType").asText("").toLowerCase(Locale.ROOT);
+        return t.contains("remote") && !t.contains("hybrid");
     }
 
     /** Postings listed as "3 Locations" need the detail call before we know where they are. */

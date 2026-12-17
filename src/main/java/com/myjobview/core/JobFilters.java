@@ -13,7 +13,7 @@ public final class JobFilters {
     private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
 
     private static final Pattern ROLE_NOUN = Pattern.compile(
-            "\\b(engineer|engineering|develop+er|programmer|sde|swe|sdet|dev-?ops|sre|coder|tester|"
+            "\\b(engineer|engineering|eng|develop+er|programmer|sde|swe|sdet|dev-?ops|sre|coder|tester|"
                     + "member of technical staff|mts|d[ée]veloppeu\\w*|programmeu\\w*|ing[ée]nieu\\w*)\\b", CI);
     /** Role nouns that mean software by themselves ("engineer" needs a software-ish word). */
     private static final Pattern SELF_SUFFICIENT = Pattern.compile(
@@ -49,7 +49,15 @@ public final class JobFilters {
     /** QA roles are software roles even without "engineer": "Software QA Specialist", "QA Analyst". */
     private static final Pattern QA_ROLE = Pattern.compile(
             "\\b(qa|quality assurance|test automation)\\b.*\\b(analyst|specialist|tester|engineer|developer|automation|ii|i)\\b"
-                    + "|\\b(software|automation|qa|manual|game) tester\\b|\\bsoftware (dev )?qa\\b|\\bsoftware quality assurance\\b", CI);
+                    + "|\\b(software|automation|qa|manual|game|performance|load) tester\\b|\\bsoftware (dev )?qa\\b|\\bsoftware quality assurance\\b", CI);
+    /** VFX/animation pipeline TDs write the studio's software (Python tools, pipeline services); other TDs are artists. */
+    private static final Pattern PIPELINE_TD = Pattern.compile("\\bpipeline (td|technical director)\\b|\\btd (de )?pipeline\\b", CI);
+    private static final Pattern NOT_IC = Pattern.compile("\\b(manager|supervisor|head of)\\b", CI);
+    /** "Consultant, Java Back End Development": the work is software development even without an engineer noun. */
+    private static final Pattern DEV_WORK = Pattern.compile(
+            "(?:\\.net|\\b(?:java|python|back[- ]?end|front[- ]?end|full[- ]?stack|software|web|mobile|application|api)) development\\b", CI);
+    /** "Team Lead, Software Development", "Supervisor - Software Development": people leads, not the ICs DEV_WORK means. */
+    private static final Pattern LEADS = Pattern.compile("\\b(lead|leader|supervisor|superviseur\\w*|chef)\\b", CI);
     private static final Pattern EARLY = Pattern.compile("\\b(intern|internship|co-?op|coop|student|new grads?|stagiaire)\\b", CI);
     private static final Pattern EARLY_TECH = Pattern.compile(
             "\\b(software|computer|develop\\w*|programm\\w*|engineer|engineering|devops|qa|logiciel|machine learning)\\b", CI);
@@ -60,15 +68,19 @@ public final class JobFilters {
             "^\\s*((junior|intermediate|associate|graduate|jr\\.?)\\s+)?engineer(\\s+(i{1,3}|[1-3]))?\\s*([-–,(:].*)?$", CI);
     /** "Global Transaction Banking (GTB), Engineer I". */
     private static final Pattern ENGINEER_AFTER_ORG = Pattern.compile("^[^,]{0,60}\\),?\\s*engineer\\s+(i{1,3}|[1-3])\\b", CI);
+    /** "Engineer, Asset Management" at a utility (FortisBC): a bare "Engineer" about the grid, not software. */
+    private static final Pattern UTILITY_ENGINEER = Pattern.compile("\\b(asset management|substations?|transmission|gas|hydro|utility|utilities)\\b", CI);
 
     public static boolean isSoftwareRole(String title) {
         if (title == null) return false;
         String t = title.strip();
+        if (PIPELINE_TD.matcher(t).find() && !NOT_IC.matcher(t).find()) return true;
         if (ROLE_EXCLUDE.matcher(t).find()) return false;
         if (DOMAIN_EXCLUDE.matcher(t).find() && !EXPLICIT_SOFTWARE.matcher(t).find()) return false;
         if (QA_ROLE.matcher(t).find()) return true;
-        if (BARE_ENGINEER.matcher(t).matches() || ENGINEER_AFTER_ORG.matcher(t).find()) return true;
+        if ((BARE_ENGINEER.matcher(t).matches() || ENGINEER_AFTER_ORG.matcher(t).find()) && !UTILITY_ENGINEER.matcher(t).find()) return true;
         if (EARLY.matcher(t).find() && EARLY_TECH.matcher(t).find() && !EARLY_NOT.matcher(t).find()) return true;
+        if (DEV_WORK.matcher(t).find() && !LEADS.matcher(t).find()) return true;
         if (!ROLE_NOUN.matcher(t).find()) return false;
         if (SELF_SUFFICIENT.matcher(t).find()) return true;
         return SOFTWARE_HINT.matcher(t).find();
@@ -105,7 +117,42 @@ public final class JobFilters {
     private static final Pattern REMOTE = Pattern.compile("\\b(remote|anywhere|distributed|work from home|wfh|virtual|home[- ]based)\\b", CI);
     /** "Remote, Global" / "Worldwide": open to Canada too. */
     private static final Pattern WORLDWIDE = Pattern.compile("\\b(global|worldwide|world-wide|anywhere|any location)\\b", CI);
-    private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer)\\b", CI);
+    private static final Pattern NORTH_AMERICA = Pattern.compile("\\b(north america|americas|n\\.? america|amer|namer|noram)\\b", CI);
+    /**
+     * Places whose two-letter codes look like provinces: "Lima, LIM, PE" (Peru), "Amsterdam, NL, 1083 HP" (Netherlands
+     * with its postcode), "Recife, PE" (Brazil). Unless the text also names Canada, they are not Canadian.
+     */
+    private static final Pattern PROVINCE_LOOKALIKE = Pattern.compile(
+            "(?i:\\b(peru|per[uú]|lima|lim|netherlands|nederland|amsterdam|rotterdam|utrecht|eindhoven|the hague|den haag|brazil|brasil|recife)\\b)"
+                    + "|\\b\\d{4} ?[A-Z]{2}\\b");
+    private static final Pattern NAMES_CANADA = Pattern.compile(
+            "\\b(canada|canadian|ontario|alberta|qu[eé]bec|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|prince edward island)\\b|\\bCAN\\b|, ?CA\\b", CI);
+    /** Nothing but "Remote" (or "Anywhere"): where is up to the company. */
+    private static final Pattern BARE_REMOTE = Pattern.compile(
+            "\\(?\\s*(fully |100% )?(remote|anywhere|work from home|wfh)( job| position| first| - flexible)?\\s*\\)?", CI);
+    /** "Software Developer - Remote Canada", "(Remote, Canada)" in the title. */
+    private static final Pattern TITLE_REMOTE_CANADA = Pattern.compile("\\bremote\\b.{0,25}\\bcanada\\b|\\bcanada\\b.{0,25}\\bremote\\b", CI);
+    /** A title naming BC or Vancouver: a posting listed only as "Remote" is for someone in BC. */
+    private static final Pattern TITLE_BC = Pattern.compile("\\b(bc|british columbia|vancouver)\\b", CI);
+    /** Canada in a title: "(CAN)" counts, "Can be remote" doesn't. */
+    private static final Pattern TITLE_CANADA = Pattern.compile("(?i:\\b(canada|canadian)\\b)|\\bCAN\\b");
+
+    /** The posting lists no place beyond "Remote". */
+    public static boolean isBareRemote(String location) {
+        return location != null && BARE_REMOTE.matcher(location.strip()).matches();
+    }
+
+    /**
+     * locationType plus what the title says: "Software Developer - Remote Canada" with "Toronto, ON" as the place is
+     * open across Canada, and "BC, Senior Pipeline Engineer" listed only as "Remote" is for BC.
+     */
+    public static String locationType(String title, String location, boolean remoteFlag) {
+        String lt = locationType(location, remoteFlag);
+        if (title == null || rank(lt) >= rank("remote-canada")) return lt;
+        if (TITLE_REMOTE_CANADA.matcher(title).find()) return "remote-canada";
+        if (lt == null && isBareRemote(location) && (TITLE_BC.matcher(title).find() || TITLE_CANADA.matcher(title).find())) return "remote-canada";
+        return lt;
+    }
 
     /**
      * Returns "vancouver", "bc", "remote-canada", "canada" (on-site elsewhere in Canada; only kept for
@@ -131,6 +178,7 @@ public final class JobFilters {
     }
 
     private static String segmentType(String loc, boolean remoteFlag) {
+        if (PROVINCE_LOOKALIKE.matcher(loc).find() && !NAMES_CANADA.matcher(loc).find()) return null;
         boolean foreign = FOREIGN.matcher(loc).find() && !CANADA_MARK.matcher(loc).find();
         if (METRO_VAN.matcher(loc).find() || (!foreign && METRO_TWIN.matcher(loc).find())) return "vancouver";
         if (!foreign && BC.matcher(loc).find()) return "bc";

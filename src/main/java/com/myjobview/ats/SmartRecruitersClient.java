@@ -1,18 +1,32 @@
 package com.myjobview.ats;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.myjobview.core.Http;
+import com.myjobview.core.JobFilters;
 import com.myjobview.core.Text;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** https://developers.smartrecruiters.com/docs/posting-api */
+/**
+ * SmartRecruiters boards, read from the public career pages (careers.smartrecruiters.com/{company}, then each
+ * posting's page on jobs.smartrecruiters.com). The Posting API (api.smartrecruiters.com) is not used: its robots.txt
+ * allows only LinkedIn's crawler.
+ */
 @Component
 public class SmartRecruitersClient implements AtsClient {
-    private static final String API = "https://api.smartrecruiters.com/v1/companies/";
+    private static final String CAREERS = "https://careers.smartrecruiters.com/";
+    /** 49 postings a page; past this a board is a global giant (Bosch: 5,000) and the rest is mostly abroad. */
+    private static final int MAX_PAGES = 40;
+    private static final Pattern ID = Pattern.compile("/(\\d{6,})(?:-|$)");
     private final Http http;
 
     public SmartRecruitersClient(Http http) { this.http = http; }
@@ -24,44 +38,113 @@ public class SmartRecruitersClient implements AtsClient {
     @Override
     public List<JobPosting> list(String slug) throws Exception {
         List<JobPosting> out = new ArrayList<>();
-        int offset = 0, total;
-        do {
-            JsonNode root = http.getJson(API + slug + "/postings?limit=100&offset=" + offset);
-            total = root.path("totalFound").asInt(0);
-            for (JsonNode j : root.path("content")) {
-                JsonNode l = j.path("location");
-                String loc = l.path("fullLocation").asText("");
-                if (loc.isBlank()) loc = String.join(", ", l.path("city").asText(""), l.path("region").asText(""), l.path("country").asText(""));
-                boolean remote = l.path("remote").asBoolean(false);
-                if (remote) loc += " (Remote)";
-                out.add(new JobPosting(j.path("id").asText(), j.path("name").asText(), loc,
-                        "https://jobs.smartrecruiters.com/" + slug + "/" + j.path("id").asText(),
-                        null, Text.txt(j, "releasedDate"), remote));
+        Set<String> seen = new HashSet<>();
+        for (int page = 0; page < MAX_PAGES; page++) {
+            String url = CAREERS + slug + "?search=&page=" + page;
+            Http.Resp r = http.get(url);
+            if (!r.ok()) {
+                if (page == 0) throw new java.io.IOException("HTTP " + r.status() + " for " + url);
+                break;
             }
-            offset += 100;
-        } while (offset < total && offset < 3000);
+            Document doc = Jsoup.parse(r.body(), url);
+            int added = 0;
+            for (Element li : doc.select("li.opening-job")) {
+                Element a = li.selectFirst("a[href]");
+                Element title = li.selectFirst(".job-title");
+                if (a == null || title == null) continue;
+                String href = a.absUrl("href");
+                Matcher m = ID.matcher(href);
+                if (!m.find() || !seen.add(m.group(1))) continue;
+                List<String> descs = li.select("li.job-desc").eachText();
+                String loc = pickLocation(descs);
+                // Grouped boards (CD PROJEKT RED) head each group of cards with its place: "Vancouver, Canada".
+                if (loc == null) {
+                    Element section = li.closest("section.openings-section");
+                    Element head = section == null ? null : section.selectFirst(".opening-title");
+                    if (head != null && !head.text().isBlank()) loc = head.text().strip();
+                }
+                boolean remote = li.selectFirst("spl-tooltip[content*=remote]") != null
+                        || (loc != null && loc.toLowerCase().contains("remote"));
+                out.add(new JobPosting(m.group(1), title.text().strip(), loc, href, null, null, remote));
+                added++;
+            }
+            boolean next = doc.select("a").stream().anyMatch(x -> x.text().strip().equalsIgnoreCase("Next page"));
+            if (added == 0 || !next) break;
+        }
         return out;
+    }
+
+    /**
+     * The card lists department, place and sometimes a remote badge; the place is the item we can read as one, else one
+     * that looks like "City, Country", else "Remote". Null when none does ("Full-time" is not a place).
+     */
+    static String pickLocation(List<String> descs) {
+        for (int i = descs.size() - 1; i >= 0; i--) {
+            if (JobFilters.locationType(descs.get(i), false) != null) return descs.get(i).strip();
+        }
+        for (int i = descs.size() - 1; i >= 0; i--) {
+            if (descs.get(i).contains(",")) return descs.get(i).strip();
+        }
+        for (int i = descs.size() - 1; i >= 0; i--) {
+            if (descs.get(i).toLowerCase().contains("remote")) return descs.get(i).strip();
+        }
+        return null;
     }
 
     @Override
     public JobPosting withDescription(String slug, JobPosting p) throws Exception {
-        JsonNode s = http.getJson(API + slug + "/postings/" + p.externalId()).path("jobAd").path("sections");
-        StringBuilder sb = new StringBuilder();
-        for (String k : new String[]{"jobDescription", "qualifications", "additionalInformation"}) {
-            JsonNode sec = s.path(k);
-            sb.append(sec.path("title").asText("")).append("\n").append(Text.htmlToText(sec.path("text").asText(""))).append("\n\n");
+        Http.Resp r = http.get(p.url());
+        if (!r.ok()) throw new java.io.IOException("HTTP " + r.status() + " for " + p.url());
+        // Asked for JSON first (as all our requests are), the posting page answers with the job ad as JSON.
+        if (r.body() != null && r.body().stripLeading().startsWith("{")) return fromJson(p, http.mapper().readTree(r.body()));
+        Document doc = Jsoup.parse(r.body(), p.url());
+        Element body = doc.selectFirst("[itemprop=description]");
+        String desc = body == null ? "" : Text.htmlToText(body.html());
+        Element where = doc.selectFirst("spl-job-location");
+        String loc = p.location();
+        boolean remote = p.remote();
+        if (where != null) {
+            String addr = where.attr("formattedAddress").strip();
+            String type = where.attr("workplaceType").toLowerCase();
+            if (!addr.isEmpty()) loc = addr;
+            if (type.contains("remote")) {
+                remote = true;
+                if (loc == null) loc = "Remote";
+                else if (!loc.toLowerCase().contains("remote")) loc += " (Remote)";
+            }
         }
-        return p.withDescription(sb.toString().strip());
+        Element posted = doc.selectFirst("meta[itemprop=datePosted]");
+        String date = posted == null ? p.postedAt() : Text.normalizeDate(posted.attr("content"));
+        return new JobPosting(p.externalId(), p.title(), loc, p.url(), desc, date, remote);
+    }
+
+    /** {"jobAdLocation": "Vancouver, Canada", "content": {"sections": {"jobDescription": {"title", "text"}, ...}}, "postedDate"}. */
+    private static JobPosting fromJson(JobPosting p, com.fasterxml.jackson.databind.JsonNode j) {
+        StringBuilder desc = new StringBuilder();
+        com.fasterxml.jackson.databind.JsonNode sections = j.path("content").path("sections");
+        for (String k : List.of("jobDescription", "qualifications", "additionalInformation")) {
+            com.fasterxml.jackson.databind.JsonNode sec = sections.path(k);
+            String text = Text.htmlToText(sec.path("text").asText(""));
+            if (text.isBlank()) continue;
+            String title = sec.path("title").asText("").strip();
+            if (!title.isEmpty()) desc.append(title).append('\n'); // headings let the scorer find the requirements
+            desc.append(text.strip()).append("\n\n");
+        }
+        String loc = j.path("jobAdLocation").asText("").strip();
+        if (loc.isEmpty()) loc = p.location();
+        String posted = j.hasNonNull("postedDate") ? Text.normalizeDate(j.path("postedDate").asText()) : p.postedAt();
+        return new JobPosting(p.externalId(), p.title(), loc, p.url(), desc.toString().strip(), posted,
+                p.remote() || (loc != null && loc.toLowerCase().contains("remote")));
     }
 
     @Override
     public Optional<String> probe(String slug) throws Exception {
-        // SmartRecruiters answers 200 for any slug, so only a board with postings counts as found.
-        Http.Resp r = http.get(API + slug + "/postings?limit=1");
+        // The career page answers for any slug, so only a page that lists postings counts as found.
+        Http.Resp r = http.get(CAREERS + slug);
         if (!r.ok()) return Optional.empty();
-        JsonNode root = http.mapper().readTree(r.body());
-        if (root.path("totalFound").asInt(0) == 0) return Optional.empty();
-        JsonNode first = root.path("content").path(0).path("company");
-        return Optional.of(first.path("name").asText(""));
+        Document doc = Jsoup.parse(r.body());
+        if (doc.select("li.opening-job").isEmpty()) return Optional.empty();
+        String t = doc.title().replaceFirst("(?i)^careers at\\s+", "").strip();
+        return Optional.of(t);
     }
 }

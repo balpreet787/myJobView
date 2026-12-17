@@ -20,9 +20,13 @@ import java.util.List;
 @Component
 public class DayforceClient implements AtsClient {
     private final BrowserPool browser;
+    private final com.myjobview.core.Http http;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public DayforceClient(BrowserPool browser) { this.browser = browser; }
+    public DayforceClient(BrowserPool browser, com.myjobview.core.Http http) {
+        this.browser = browser;
+        this.http = http;
+    }
 
     @Override public String id() { return "dayforce"; }
 
@@ -35,6 +39,7 @@ public class DayforceClient implements AtsClient {
     @Override
     public List<JobPosting> list(String slug) throws Exception {
         String board = boardUrl(slug);
+        http.checkRobots(board);
         String body = browser.run(ctx -> {
             Page page = ctx.newPage();
             Response r = page.waitForResponse(res -> res.url().contains("/jobposting/search") && res.status() == 200,

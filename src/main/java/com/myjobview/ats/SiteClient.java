@@ -23,8 +23,12 @@ public class SiteClient implements AtsClient {
                     + "new zealand|japan|china|korea|emea|apac|latam|europe)\\b");
 
     private final CareersCrawler crawler;
+    private final com.myjobview.core.Http http;
 
-    public SiteClient(CareersCrawler crawler) { this.crawler = crawler; }
+    public SiteClient(CareersCrawler crawler, com.myjobview.core.Http http) {
+        this.crawler = crawler;
+        this.http = http;
+    }
 
     @Override public String id() { return "site"; }
     @Override public String boardUrl(String slug) { return slug; }
@@ -70,15 +74,10 @@ public class SiteClient implements AtsClient {
                 p.remote() || (loc != null && loc.toLowerCase().contains("remote")));
     }
 
-    private static final java.net.http.HttpClient PDF_HTTP = java.net.http.HttpClient.newBuilder()
-            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).connectTimeout(java.time.Duration.ofSeconds(15)).build();
-
     /** Some small companies post each role as a PDF. */
-    static String pdfText(String url) throws Exception {
-        var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofSeconds(30))
-                .header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36").build();
-        byte[] bytes = PDF_HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofByteArray()).body();
-        if (bytes.length > 10_000_000) return "";
+    String pdfText(String url) throws Exception {
+        byte[] bytes = http.getBytes(url, 10_000_000);
+        if (bytes.length == 0) return "";
         try (var doc = org.apache.pdfbox.Loader.loadPDF(bytes)) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
         }

@@ -162,9 +162,11 @@ public class CareersCrawler {
             """;
 
     private final BrowserPool pool;
+    private final Http http;
 
-    public CareersCrawler(BrowserPool pool) {
+    public CareersCrawler(BrowserPool pool, Http http) {
         this.pool = pool;
+        this.http = http;
     }
 
     public boolean available() {
@@ -333,6 +335,7 @@ public class CareersCrawler {
 
     /** Postings listed on a careers page (ats "site"). */
     public List<PageJob> listJobs(String url) throws Exception {
+        http.checkRobots(url);
         return pool.run(ctx -> {
             Page page = ctx.newPage();
             if (!open(page, url)) throw new IllegalStateException("could not load " + url);
@@ -343,6 +346,7 @@ public class CareersCrawler {
 
     /** Full text, location and date from one posting's page. */
     public PageJob detail(String url) throws Exception {
+        http.checkRobots(url);
         return pool.run(ctx -> {
             Page page = ctx.newPage();
             if (!open(page, url)) throw new IllegalStateException("could not load " + url);
@@ -357,13 +361,26 @@ public class CareersCrawler {
         return words >= 1 && words <= 14 && !NOT_A_JOB.matcher(t).matches() && JOBISH.matcher(t).find();
     }
 
-    private static boolean open(Page page, String url) {
+    /** Loads url in the page; false when it failed, returned an error, or the site's robots.txt disallows it. */
+    private boolean open(Page page, String url) {
+        try {
+            if (!http.robotsAllow(url)) return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
         try {
             com.microsoft.playwright.Response r = page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
             if (r != null && r.status() >= 400) return false; // 404 "careers" guesses are not careers pages
         } catch (Exception e) {
             return false;
         }
+        try { // the browser follows redirects itself: don't use a page robots.txt keeps us out of
+            if (!page.url().equals(url) && !http.robotsAllow(page.url())) return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (RuntimeException ignored) { }
         try {
             page.waitForLoadState(LoadState.NETWORKIDLE, new Page.WaitForLoadStateOptions().setTimeout(7000));
         } catch (Exception ignored) { }

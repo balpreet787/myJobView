@@ -26,16 +26,25 @@ public class JobviteClient implements AtsClient {
 
     @Override
     public List<JobPosting> list(String slug) throws Exception {
+        // The search view pages through every posting (50 a page); the /jobs landing page can show only part of a
+        // big board (Nutanix: 119 of 243).
+        List<JobPosting> out = list(slug, "https://jobs.jobvite.com/" + slug + "/search/?q=");
+        return out.isEmpty() ? list(slug, boardUrl(slug)) : out;
+    }
+
+    private List<JobPosting> list(String slug, String start) throws Exception {
         List<JobPosting> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        String url = boardUrl(slug);
+        String url = start;
         for (int page = 0; url != null && page < 30; page++) {
             Http.Resp r = http.get(url);
             if (!r.ok()) throw new java.io.IOException("HTTP " + r.status() + " for " + url);
             Document doc = Jsoup.parse(r.body(), url);
-            // Two templates: a table (td.jv-job-list-name > a) or a list of a.jv-job-item cards.
-            for (Element row : doc.select("table.jv-job-list tr, a.jv-job-item")) {
+            // Three templates: a table (td.jv-job-list-name > a), a list of a.jv-job-item cards, or a list of rows
+            // whose link wraps the name and place (ul.jv-job-list > li > a > .jv-job-list-name; Xperi).
+            for (Element row : doc.select("table.jv-job-list tr, a.jv-job-item, ul.jv-job-list > li")) {
                 Element a = row.is("a") ? row : row.selectFirst(".jv-job-list-name a");
+                if (a == null) a = row.selectFirst("a[href*=/job/]");
                 Element name = row.selectFirst(".jv-job-list-name");
                 if (a == null || name == null) continue;
                 String href = a.absUrl("href");

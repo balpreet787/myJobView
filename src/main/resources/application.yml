@@ -32,3 +32,6 @@ myjobview:
   browser-enabled: true
   # Browser pages open at once while crawling careers sites.
   browser-pages: 4
+  # Every site's robots.txt is followed, except for boards you list in this file: one URL prefix per line, # for
+  # comments. The file is yours to create (data/ is never committed); edits apply without a restart.
+  robots-exceptions: data/robots-exceptions.txt
