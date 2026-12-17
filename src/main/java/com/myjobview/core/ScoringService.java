@@ -104,21 +104,30 @@ public class ScoringService {
         other.removeAll(pref);
         boolean noHeadings = sec.required().isBlank() && sec.preferred().isBlank();
         if (noHeadings) { req.addAll(other); other.clear(); }
+        // How much the posting tells us, counted before lists of alternatives are merged: "Java, Python or C++" names three.
+        int reqNamed = req.size(), skillsNamed = req.size() + pref.size() + other.size();
+        // "One of Java, Python or C++" is one requirement: knowing any of them meets it, and the rest aren't missing.
+        Map<String, Double> share = new HashMap<>();
+        List<String> alternativesMet = new ArrayList<>();
+        int collapsed = alternatives(req, taxonomy.alternatives((noHeadings ? desc : sec.required()) + "\n" + title), mine, share, alternativesMet);
+        alternatives(pref, taxonomy.alternatives(sec.preferred()), mine, share, alternativesMet);
 
         double have = 0, total = 0;
         List<String> matchedReq = new ArrayList<>(), missingReq = new ArrayList<>(), partialReq = new ArrayList<>();
         List<String> matchedPref = new ArrayList<>(), missingPref = new ArrayList<>();
         double wReq = noHeadings ? 0.8 : 1.0, wPref = 0.4, wOther = 0.25;
         for (String s : req) {
-            total += wReq;
+            double w = wReq * share.getOrDefault(s, 1.0);
+            total += w;
             double c = credit(s, mine);
-            have += wReq * c;
+            have += w * c;
             if (c == 1) matchedReq.add(s); else if (c > 0) partialReq.add(s); else missingReq.add(s);
         }
         for (String s : pref) {
-            total += wPref;
+            double w = wPref * share.getOrDefault(s, 1.0);
+            total += w;
             double c = credit(s, mine);
-            have += wPref * c;
+            have += w * c;
             if (c > 0) matchedPref.add(s); else missingPref.add(s);
         }
         for (String s : other) {
@@ -126,24 +135,26 @@ public class ScoringService {
             have += wOther * credit(s, mine);
         }
         double skillScore;
-        int jobSkillCount = req.size() + pref.size() + other.size();
-        if (jobSkillCount == 0) skillScore = 0.6;
+        int jobSkillCount = skillsNamed;
+        if (jobSkillCount == 0 || total == 0) skillScore = 0.6;
         else {
             skillScore = have / total;
             // Few skills listed = less evidence; pull toward neutral.
             if (jobSkillCount < 3) skillScore = 0.5 * skillScore + 0.5 * 0.6;
         }
         // How much the score can be trusted: a posting where we recognized only one or two skills scores on little evidence.
-        String confidence = req.size() >= 4 || jobSkillCount >= 6 ? "high" : jobSkillCount >= 3 ? "medium" : "low";
+        String confidence = reqNamed >= 4 || jobSkillCount >= 6 ? "high" : jobSkillCount >= 3 ? "medium" : "low";
         b.put("confidence", confidence);
         b.put("skillCount", jobSkillCount);
         b.put("skills", Map.of(
                 "score", round(skillScore),
                 "matchedRequired", matchedReq, "partialRequired", partialReq, "missingRequired", missingReq,
-                "matchedPreferred", matchedPref, "missingPreferred", missingPref));
-        if (!req.isEmpty()) reasons.add("Has " + matchedReq.size() + "/" + req.size() + " required skills"
+                "matchedPreferred", matchedPref, "missingPreferred", missingPref, "alternativesMet", alternativesMet));
+        if (!req.isEmpty()) reasons.add("Has " + matchedReq.size() + "/" + (req.size() - collapsed) + " required skills"
                 + (partialReq.isEmpty() ? "" : " (+" + partialReq.size() + " close substitutes)"));
         if (!missingReq.isEmpty()) reasons.add("Missing: " + String.join(", ", missingReq.subList(0, Math.min(6, missingReq.size()))));
+        if (!alternativesMet.isEmpty()) reasons.add("Not counted as missing (you know an alternative): "
+                + String.join(", ", alternativesMet.subList(0, Math.min(6, alternativesMet.size()))));
 
         // ---- experience ----
         double expScore;
@@ -229,6 +240,36 @@ public class ScoringService {
 
         String verdict = score >= p.applyThreshold ? "apply" : score >= p.maybeThreshold ? "maybe" : "skip";
         return new Result(score, verdict, b, jobVec);
+    }
+
+    /**
+     * Applies the posting's lists of alternatives to pool (its required or preferred skills). A list you know one item
+     * of is met: the others leave pool (into met). A list you know none of counts once: only its best-matched item
+     * keeps its weight (share 1, the others 0), though all stay listed as missing. Skills the posting also names on
+     * their own are left alone. Returns how many items stopped counting as separate requirements.
+     */
+    static int alternatives(Set<String> pool, SkillTaxonomy.Alternatives alt, Set<String> mine,
+                            Map<String, Double> share, List<String> met) {
+        for (Set<String> g : alt.groups()) {
+            List<String> in = g.stream().filter(pool::contains).toList();
+            if (in.size() < 2) continue;
+            String best = in.get(0);
+            for (String s : in) if (credit(s, mine) > credit(best, mine)) best = s;
+            boolean known = credit(best, mine) >= 1;
+            for (String s : in) {
+                if (s.equals(best) || alt.standalone().contains(s)) continue;
+                if (known) {
+                    // Other options you also know stay as matched skills; only the ones you lack leave.
+                    if (credit(s, mine) < 1 && pool.remove(s)) met.add(s);
+                } else {
+                    share.putIfAbsent(s, 0.0);
+                }
+            }
+            share.put(best, 1.0);
+        }
+        int collapsed = 0;
+        for (String s : pool) if (share.getOrDefault(s, 1.0) == 0.0) collapsed++;
+        return collapsed;
     }
 
     private static double credit(String skill, Set<String> mine) {

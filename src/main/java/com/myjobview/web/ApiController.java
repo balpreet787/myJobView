@@ -98,7 +98,7 @@ public class ApiController {
                         // required skills were detected at all (a score built on 1-2 skills is weak evidence).
                         List<Object> all = new ArrayList<>();
                         int required = 0;
-                        for (String k : List.of("matchedRequired", "partialRequired", "missingRequired", "matchedPreferred", "missingPreferred")) {
+                        for (String k : List.of("matchedRequired", "partialRequired", "missingRequired", "matchedPreferred", "missingPreferred", "alternativesMet")) {
                             if (skm.get(k) instanceof List<?> l) {
                                 all.addAll(l);
                                 if (k.endsWith("Required")) required += l.size();
