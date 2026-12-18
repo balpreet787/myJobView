@@ -13,6 +13,8 @@ import java.util.*;
 @RequestMapping("/api")
 public class ApiController {
     private static final Set<String> STATUSES = Set.of("new", "saved", "applied", "interview", "offer", "rejected", "hidden");
+    /** Statuses of a job you haven't applied to (yet). */
+    private static final Set<String> BEFORE_APPLYING = Set.of("new", "saved", "hidden");
 
     private final Db db;
     private final Runner runner;
@@ -160,7 +162,17 @@ public class ApiController {
         if (body.containsKey("status")) {
             String s = String.valueOf(body.get("status"));
             if (!STATUSES.contains(s)) throw new IllegalArgumentException("bad status " + s);
+            List<String> was = db.jdbc().queryForList("SELECT status FROM job WHERE id=?", String.class, id);
+            String before = was.isEmpty() ? null : was.get(0);
             db.jdbc().update("UPDATE job SET status=?, status_at=? WHERE id=?", s, "new".equals(s) ? null : Text.now(), id);
+            // A follow-up belongs to an application: applying sets one a week out, and moving the job back (or closing
+            // it) drops it. A request that sets followUp itself decides on its own.
+            if (!body.containsKey("followUp") && before != null && !before.equals(s)) {
+                if ("applied".equals(s) && BEFORE_APPLYING.contains(before))
+                    db.jdbc().update("UPDATE job SET follow_up=? WHERE id=?", java.time.LocalDate.now().plusDays(7).toString(), id);
+                else if (BEFORE_APPLYING.contains(s) || "rejected".equals(s))
+                    db.jdbc().update("UPDATE job SET follow_up=NULL WHERE id=?", id);
+            }
         }
         if (body.containsKey("notes")) db.jdbc().update("UPDATE job SET notes=? WHERE id=?", body.get("notes"), id);
         if (body.containsKey("followUp")) db.jdbc().update("UPDATE job SET follow_up=? WHERE id=?", Db.blankToNull((String) body.get("followUp")), id);

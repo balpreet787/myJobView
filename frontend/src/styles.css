@@ -476,6 +476,8 @@ kbd { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 
 .tone-due .tl-bar { background: var(--warn); } .tone-due .tl-dot { border-color: var(--warn); }
 .tone-stale .tl-bar { background: var(--neutral); } .tone-stale .tl-dot { border-color: var(--neutral); }
 .tone-good .tl-bar { background: var(--good); } .tone-good .tl-dot { border-color: var(--good); }
+.tl-mark.end { transform: translateX(-100%); }
+.tl-mark.start { transform: none; }
 .tone-good .tl-mark { background: var(--good-soft); color: var(--good-text); border-color: var(--good); }
 .tone-closed .tl-bar { background: var(--line); } .tone-closed .tl-dot { border-color: var(--line); } .tone-closed .tl-title { opacity: .6; }
 .tl-next { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }

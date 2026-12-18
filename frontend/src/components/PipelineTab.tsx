@@ -104,7 +104,11 @@ export default function PipelineTab({ jobs, onOpen, onPatch, board }: {
                 <i className="tl-today" style={{ left: `${pos(0)}%` }} />
                 <i className="tl-bar" style={{ left: `${pos(-r.age)}%`, width: `${pos(0) - pos(-r.age)}%` }} />
                 <i className="tl-dot" style={{ left: `${pos(-r.age)}%` }} />
-                {r.mark && <span className="tl-mark" style={{ left: `${pos(r.mark.at)}%` }}>{r.mark.text}</span>}
+                {r.mark && (() => {
+                  // Near either end, grow the label inward so it stays on the track instead of covering the next column.
+                  const p = pos(r.mark.at);
+                  return <span className={`tl-mark${p > 75 ? ' end' : p < 25 ? ' start' : ''}`} style={{ left: `${p}%` }}>{r.mark.text}</span>;
+                })()}
               </div>
               <div className="tl-next">
                 <span>{r.next}</span>

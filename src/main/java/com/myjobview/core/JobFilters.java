@@ -310,14 +310,50 @@ public final class JobFilters {
     private static final Pattern USD = Pattern.compile("\\bUSD?\\b");
     private static final Pattern US_BEFORE = Pattern.compile("\\bUSA?\\b|\\bUSD\\b|U\\.S\\.|United States|\\bUS\\$");
     private static final Pattern CAD = Pattern.compile("\\bCAD\\b|\\bCDN\\b|\\bCA\\b");
+    // "CAD 95,000" and "95,000 CAD" (Amazon, Intel, Xero) mean "$95,000": markCurrency adds the $ the patterns above expect.
+    private static final String AMT = "\\d{1,3}(?:[,\\u00a0 ]\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?";
+    private static final Pattern ANY_CODE = Pattern.compile("\\b(CAD|CDN|USD)\\b");
+    private static final Pattern CODE_BEFORE = Pattern.compile("\\b(CAD|CDN|USD)\\s?(?=\\d)");
+    /** Not already marked ("$95,000", "$ 95,000") and not the tail of a number ("140 000"). */
+    private static final String UNMARKED = "(?<![\\d$.,])(?<!\\$[\\s\\u00a0])(?<!\\d[\\u00a0 ])";
+    private static final String SEP = "\\s*(?:-|–|—|(?i:to|and))\\s*";
+    /** "60,000 - 80,000 CAD", and "39,900 - 57,000 - 74,100 CAD" (minimum, midpoint, maximum: the midpoint is dropped). */
+    private static final Pattern CODE_AFTER_RANGE = Pattern.compile(
+            UNMARKED + "(" + AMT + ")(" + SEP + ")(?:(?:" + AMT + ")" + SEP + ")?(" + AMT + ")(?=\\s?(?:CAD|CDN|USD)\\b)");
+    private static final Pattern CODE_AFTER = Pattern.compile(UNMARKED + "(" + AMT + ")(?=\\s?(?:CAD|CDN|USD)\\b)");
+    /** One figure with no "salary" nearby, made clear by its currency and period: Amazon's "118,600.00 CAD Annually". */
+    private static final Pattern SAL_SINGLE_CODE = Pattern.compile("\\$\\s?" + NUM + "\\s?(CAD|CDN|USD)\\b\\s*"
+            + "(annually|per year|per annum|a year|yearly|/\\s?y(?:ea)?r\\b|hourly|per hour|an hour|/\\s?h(?:ou)?r\\b)", CI);
+    // Postings that give a US range and a Canadian one: "Canada Pay Range $40—$52", "$106,675 - $138,050 for Canada".
+    private static final Pattern CANADA_WORD = Pattern.compile("(?i:canad|british columbia)"
+            + "|\\b(?:CAD|CDN|BC|B\\.C|Vancouver|Toronto|Ontario|Montr[eé]al|Qu[eé]bec|Alberta|Calgary|Edmonton|Ottawa|Waterloo)\\b");
+    private static final Pattern US_WORD = Pattern.compile("\\b(?:USA?|USD|U\\.S|(?i:united states))\\b");
+    /** A place right after the figures: "for Canada", "in the US", "(United States)". Not "• For Canada based hires:", which starts the next line. */
+    private static final Pattern PLACE_AFTER = Pattern.compile(
+            "\\s{0,2}(?:(?:for|in)\\s+(?:the\\s+)?|\\(\\s*)((?i:canad)\\w*|USA?\\b(?!\\$)|U\\.S\\b|(?i:united states))");
+    private static final Pattern USD_CODE = Pattern.compile("^US\\b|\\bUSD\\b");
 
-    /** The pay range a posting states, e.g. "$120k–$160k", "$40–$50/hr", "$150k–$190k USD"; null when none is stated. */
+    static String markCurrency(String t) {
+        t = CODE_BEFORE.matcher(t).replaceAll("$1 \\$");
+        t = CODE_AFTER_RANGE.matcher(t).replaceAll("\\$$1$2\\$$3");
+        return CODE_AFTER.matcher(t).replaceAll("\\$$1");
+    }
+
+    /**
+     * The pay range a posting states, e.g. "$120k–$160k", "$40–$50/hr", "$150k–$190k USD"; null when none is stated.
+     * When it gives ranges for both the US and Canada, the Canadian one.
+     */
     public static String salary(String desc) {
-        if (desc == null || desc.indexOf('$') < 0) return null;
-        String t = desc.replaceAll("<[^>]+>", " ");
-        String fallback = null;
+        if (desc == null || (desc.indexOf('$') < 0 && !ANY_CODE.matcher(desc).find())) return null;
+        String t = markCurrency(desc.replaceAll("<[^>]+>", " "));
+        String salary = null, fallback = null, canadaFallback = null;
+        int lastEnd = 0, payEnd = -1;
         Matcher m = SAL_RANGE.matcher(t);
         while (m.find()) {
+            String lead = words(t, Math.max(lastEnd, m.start() - 80), m.start());
+            Matcher label = PLACE_AFTER.matcher(t).region(m.end(), Math.min(t.length(), m.end() + 30));
+            String place = label.lookingAt() ? label.group(1) : null;
+            lastEnd = place == null ? m.end() : label.end();  // "for the US" belongs to this range, not to the next one's lead
             double a = num(m.group(2), m.group(3)), b = num(m.group(4), m.group(5));
             if (m.group(3) != null && m.group(5) == null && b < 1000) b *= 1000;
             if (m.group(5) != null && m.group(3) == null && a < 1000) a *= 1000;
@@ -338,13 +374,22 @@ public final class JobFilters {
                 unit = "";
             }
             String cur = (m.group(1) == null ? "" : m.group(1)) + " " + (m.group(6) == null ? "" : m.group(6)) + " "
-                    + t.substring(m.end(), Math.min(t.length(), m.end() + 12));
+                    + words(t, m.end(), m.end() + 12);
             String before = t.substring(Math.max(0, m.start() - 60), m.start());
-            boolean usd = (USD.matcher(cur).find() || US_BEFORE.matcher(before).find()) && !CAD.matcher(cur).find();
+            boolean cad = CAD.matcher(cur).find(), canada = cad || inCanada(lead, place);
+            boolean usd = canada ? USD_CODE.matcher(cur).find() && !cad
+                    : (USD.matcher(cur).find() || US_BEFORE.matcher(before).find()) && !cad;
             String s = money(a, unit) + "–" + money(b, unit) + unit + (usd ? " USD" : "");
-            if (SAL_CONTEXT.matcher(ctx).find()) return s;
+            // A list of ranges by location is pay throughout, though only its first line is near the word "salary"
+            boolean pay = SAL_CONTEXT.matcher(ctx).find() || (payEnd >= 0 && m.start() - payEnd < 200);
+            if (pay) payEnd = m.end();
+            if (pay && canada) return s;
+            if (pay && salary == null) salary = s;
+            if (canada && canadaFallback == null) canadaFallback = s;
             if (fallback == null) fallback = s;
         }
+        if (salary != null) return salary;
+        if (canadaFallback != null) return canadaFallback;
         if (fallback != null) return fallback;
         Matcher one = SAL_SINGLE.matcher(t);
         while (one.find()) {
@@ -354,7 +399,36 @@ public final class JobFilters {
             if (hourly && a >= 12 && a <= 300) return money(a, "/hr") + "/hr";
             if (!hourly && a >= 25000 && a <= 600000) return money(a, "");
         }
+        Matcher coded = SAL_SINGLE_CODE.matcher(t);
+        while (coded.find()) {
+            double a = num(coded.group(1), coded.group(2));
+            String usd = coded.group(3).toUpperCase(Locale.ROOT).equals("USD") ? " USD" : "";
+            boolean hourly = HOURLY.matcher(coded.group(4)).find();
+            if (hourly && a >= 12 && a <= 300) return money(a, "/hr") + "/hr" + usd;
+            if (!hourly && a >= 25000 && a <= 600000) return money(a, "") + usd;
+        }
         return null;
+    }
+
+    /** Whether a range without "CAD" is labelled as the pay in Canada: by the place just after it, else the nearest place before it. */
+    private static boolean inCanada(String lead, String placeAfter) {
+        if (placeAfter != null) return placeAfter.toLowerCase(Locale.ROOT).startsWith("canad");
+        return lastAt(CANADA_WORD, lead) > lastAt(US_WORD, lead);
+    }
+
+    /** t from {@code from} to {@code to}, widened so neither end cuts a word: "CAN" must not be read as "CA". */
+    private static String words(String t, int from, int to) {
+        to = Math.min(t.length(), to);
+        from = Math.max(0, Math.min(from, to));  // "(US$ 95,000…": the next range can start inside the last one's label
+        while (from > 0 && from < t.length() && Character.isLetter(t.charAt(from - 1)) && Character.isLetter(t.charAt(from))) from--;
+        while (to > 0 && to < t.length() && Character.isLetter(t.charAt(to - 1)) && Character.isLetter(t.charAt(to))) to++;
+        return t.substring(from, to);
+    }
+
+    private static int lastAt(Pattern p, String s) {
+        int at = -1;
+        for (Matcher m = p.matcher(s); m.find(); ) at = m.start();
+        return at;
     }
 
     private static double num(String n, String k) {

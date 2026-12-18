@@ -180,6 +180,69 @@ class JobFiltersTest {
     }
 
     @Test
+    void salaryWithACurrencyCodeInsteadOfADollarSign() {
+        // Amazon: one figure or a range per location, no "$"
+        assertEquals("$119k", JobFilters.salary("The starting pay for this position is listed below. In addition, Amazon offers "
+                + "basic life insurance.\n\nVancouver, BC, CAN - 118,600.00 CAD Annually"));
+        assertEquals("$115k–$192k", JobFilters.salary("hiring status.\n\nCAN, BC, Vancouver - 114,800.00 - 191,800.00 CAD annually"));
+        assertEquals("$132k–$150k", JobFilters.salary("The expected base salary range for this role is 131,800 - 150,000 CAD."));
+        assertEquals("$115k–$162k", JobFilters.salary(
+                "Annual Salary Range for jobs which could be performed in Canada CAD 114,890.00-162,190.00 Salary range"));
+        assertEquals("$132k–$198k", JobFilters.salary("is expected to be between CAD 132,000 and CAD 198,000 per year"));
+        assertEquals("$65k–$85k USD", JobFilters.salary("Base salary of USD 65,000–85,000 (United States)"));
+        assertEquals("$31.50/hr", JobFilters.salary("Toronto, ON, CAN - 31.50 CAD hourly"));
+        // Minimum - midpoint - maximum (TELUS, Thales)
+        assertEquals("$40k–$74k", JobFilters.salary("Salary Range: 39,900.00 - 57,000.00 - 74,100.00 CAD Annual"));
+        // Already marked with a $, written with spaces (Siemens, Lightspeed)
+        assertEquals("$90k–$140k", JobFilters.salary("Salary is commensurate with experience, and ranges between $ 90,000 CAD - $ 140,000 CAD, excluding bonus"));
+        assertEquals("$130k–$155k", JobFilters.salary("base salary ranges between $130,000 - $ 155,000 CAD excluding bonus and benefits"));
+        assertEquals("$140k–$150k", JobFilters.salary("total compensation for this position to be in the range of $140 000 TO $150 000 CAD."));
+        // Not pay
+        assertNull(JobFilters.salary("Personal learning and development budget of USD 2,000 per year"));
+        assertNull(JobFilters.salary("We are a team of 250 people in 12 countries, founded in 2015."));
+    }
+
+    @Test
+    void salaryPrefersTheCanadianRange() {
+        // Quora, Thomson Reuters, Later: the US range first, then the Canadian one in CAD
+        assertEquals("$125k–$143k", JobFilters.salary("- US candidates only: For US based applicants, the salary range is $97,600 - "
+                + "$139,000 USD + equity + benefits. - Canada candidates only: For Toronto and Vancouver based applicants, "
+                + "the salary range is $125,320 - $142,783 CAD + equity + benefits."));
+        assertEquals("$87k–$137k", JobFilters.salary("For any eligible US locations, unless otherwise noted, the base compensation "
+                + "range for this role is $82,000 USD - $152,200 USD.\nFor Ontario, Canada, the base compensation range for "
+                + "this role is $87,400 CAD - $137,400 CAD."));
+        assertEquals("$110k–$160k", JobFilters.salary("For candidates located in the US: $125,000-205,000 USD For candidates "
+                + "located in the Canada: $110,000-160,000 CAD"));
+        // Planet Labs: several US ranges before the Canadian one
+        assertEquals("$117k–$146k", JobFilters.salary("San Francisco Salary Range $162,600—$203,200 USD US National Salary "
+                + "Range $142,800—$178,500 USD Canada Salary Range $116,700—$145,900 CAD"));
+        // One line per location, only the first near the word "salary" (Amazon has no "$" at all)
+        assertEquals("$115k–$192k", JobFilters.salary("The base salary range for this position is listed below.\n"
+                + "USA, WA, Seattle - 129,300.00 - 223,600.00 USD annually\nCAN, BC, Vancouver - 114,800.00 - 191,800.00 CAD annually"));
+        assertEquals("$156k–$183k", JobFilters.salary("The annual base salary range for this position is as follows: - SF Bay "
+                + "Area, Los Angeles, Seattle, Portland, Boston, New York, and Washington, DC Metro: $170,000 - $200,000 USD - "
+                + "All other US Locations: $153,000 - $180,000 USD - Canada: $156,000 - $183,000 CAD"));
+        // Samsara, Solen: labelled after the figures
+        assertEquals("$107k–$138k", JobFilters.salary(
+                "Annual Base Salary $113,645 - $191,000 for the US and $106,675 - $138,050 for Canada."));
+        assertEquals("$95k–$110k", JobFilters.salary(
+                "Base salary of USD 65,000–85,000 (United States) or CAD 95,000–110,000 (Canada), depending on experience"));
+        // Cloudflare: "For Canada based hires" starts the next line; it is not a label for the Washington DC range
+        assertEquals("$150k–$206k", JobFilters.salary("• For Washington based hires: Estimated annual salary of $185,000 - "
+                + "$254,000 • For Washington DC based hires: Estimated annual salary of $185,000 - $254,000 • For Canada "
+                + "based hires: Estimated annual salary of $150,000 - $206,000 (CAD) Applications will be accepted"));
+        // Databricks: the Canadian range is stated in US dollars
+        assertEquals("$40–$52/hr USD", JobFilters.salary(
+                "Local Pay Range $54—$60 USD. Based on the factors above, we anticipate the full range. Canada Pay Range $40—$52 USD"));
+        // "(US$" marks the next figures' currency, not this range's place
+        assertEquals("$130k–$160k", JobFilters.salary("Canada salary: $130,000 - $160,000 (US$95,000 - US$117,000)"));
+        // The next range can start inside the last one's place ("US $90,000")
+        assertDoesNotThrow(() -> JobFilters.salary("Salary $100,000 - $120,000 for the US $90,000 - $110,000 for Canada"));
+        // A range for the US alone stays as it is
+        assertEquals("$150k–$190k USD", JobFilters.salary("The US salary range is $150,000 - $190,000. We also hire in Toronto, Canada."));
+    }
+
+    @Test
     void postingAge() {
         java.time.LocalDate d = java.time.LocalDate.now();
         assertEquals(0, ScoringService.ageBucket(null));
