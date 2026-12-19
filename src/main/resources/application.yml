@@ -1,5 +1,8 @@
 server:
   port: 8080
+  # Only this computer can open the app, since it has no login. 0.0.0.0 lets other devices on your network open it
+  # too: only do that on a network you trust.
+  address: 127.0.0.1
 
 spring:
   datasource:

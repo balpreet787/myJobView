@@ -81,6 +81,7 @@ Click any job to see the full posting, why it scored the way it did, and which s
 
 - **Your data lives in the `data/` folder**: the database, your resume and your profile. To start over, stop the app and delete that folder.
 - **Port 8080 already in use?** Something else is running on it. Close that program, or change `server.port` in `src/main/resources/application.yml`.
+- **Opening it from another device?** The app only accepts connections from this computer, because it has no login. To open it from your phone, set `server.address` to `0.0.0.0` in `src/main/resources/application.yml`, and only do that on a network you trust.
 - **"Cannot find a Java installation… languageVersion=22"**: Java 22 isn't installed, or Gradle can't find it. Install it (see [What you need](#what-you-need)) and try again.
 - **Slow computer?** In `src/main/resources/application.yml`, lower `concurrency`, or set `browser-enabled: false`. The browser setting means it finds a few fewer job boards, but the app runs lighter.
 - **robots.txt:** the app reads each site's robots.txt and skips pages it asks tools not to read. Those boards show "Not read" on the Companies tab. To read one anyway, add its URL to `data/robots-exceptions.txt`, one per line.
